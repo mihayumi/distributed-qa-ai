@@ -1,0 +1,186 @@
+---
+name: mutation-testing
+description: Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or fintech domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.
+---
+
+# Mutation Testing
+
+Coverage says code ran. Mutation testing says the tests would notice if the
+logic broke. This skill is about the method, not a specific tool — and about
+where in the test pyramid each mutant should be witnessed. The pyramid
+decides where AI belongs: propose mutants and witness tests at the cheapest
+level that can prove the fault; expensive levels get few, claim-based mutants
+only. Never mutate through a slow end-to-end suite.
+
+## Modes
+
+Pick one mode per request; state it before running anything.
+
+- **review** — manual, claim-based mutation for a PR or class. No tool
+  needed. One mutant per claim the change makes, plus one control mutant
+  known to be killable, so a green run proves the suite *can* go red.
+- **diff** — tool run scoped to the branch/PR diff against its base. This is
+  the everyday core.
+- **module** — scoped audit of a class/package for depth or a baseline.
+- **kill** — write or strengthen witness tests for triaged survivors, with
+  red-on-mutant / green-on-original proof for each.
+- **concern** — the user states a worry in plain words ("duplicate charge on
+  retry"); generate a few targeted mutants and their witnesses. Strict
+  budget; filter mechanically before running tests.
+
+## Step 1 — Discover before deciding
+
+Inspect the repository first. Do not assume a tool.
+
+1. Is mutation testing already configured? Check build files, CI workflows,
+   and existing config. If yes, use that tool and its conventions. Never
+   replace a working setup without the user's explicit approval.
+2. What is the language and build system? That bounds the options; load the
+   matching adapter from `references/adapters/` when one exists.
+3. How are tests normally run here, and are they green, deterministic and
+   reasonably fast? Mutation on a red or flaky suite is meaningless. Fix or
+   quarantine first; say so plainly if preflight fails.
+
+## Step 2 — Run externally; install nothing into the repository
+
+Run mutation testing from outside the project with the bundled external
+runner, `scripts/run_mutation.py`: it copies the project to a temporary
+directory (the original is never modified), runs a preflight reference
+test run that must pass before mutating, executes the pinned tool in the
+copy, normalises the report, and writes an audit `result.json` outside
+the repository. Its manual mode applies one exact replacement in the
+copy, runs the witness command, restores the file and records the
+verdict. For StrykerJS, pass the discovered scope through the runner
+(`--test-runner`, `--mutate`, `--test-files`, `--ignore-patterns`) instead of
+installing or configuring anything in the target. For PIT, pass
+`--target-classes`/`--target-tests`; when JUnit 5 is detected the runner
+adds the PIT JUnit 5 plugin dependency to the temporary copy's `pom.xml`
+only. The runner discovers the JS package manager from the
+`packageManager` field and lockfiles and stops instead of swapping it
+silently, and it checks the declared test-runner version against a
+known-compatible range before installing anything. This skill must not add
+dependencies, plugins, or config files to the target repository.
+
+- **Pinned version:** the command declares the exact tool version, so results
+  are comparable over time. Never run an unpinned "latest".
+- **Cache outside the project:** download the tool once into a user-level
+  cache and reuse it; reports and caches live outside the repo too.
+- **Standard output:** whatever the tool underneath, always emit the same
+  report shape (see `references/report-contract.md`), so tools can be
+  swapped without rewriting this skill.
+- **Zero repo diff** except witness tests the user approves.
+
+If no suitable tool is known for the stack, recommend exactly one, justified
+against these criteria, and wait for approval before using it:
+
+- **Fit:** native to the project's language/build, integrates with its test runner.
+- **Diff scope:** can mutate only changed code, so runs stay fast enough for review.
+- **Maintained:** recent releases and an active community; no abandonware.
+- **Honest operators:** mutates conditionals, arithmetic, return values and
+  boundaries — not just statement deletion.
+- **External execution:** can run pinned, from outside the repo, without
+  editing build files. Some tools only partially allow this; say which part
+  would touch the repo before doing it.
+
+Installing mutation testing into the repo or CI is a separate, team-level
+decision. This skill may propose it, never do it silently.
+
+Known examples (reference only — verify current status and version before
+recommending): PIT for Java/JVM, Stryker for JavaScript/TypeScript,
+Stryker.NET for C#, mutmut for Python, cargo-mutants for Rust, Infection for
+PHP, gremlins for Go, Mull for C/C++.
+
+## Step 3 — Scope to the diff, and score the diff
+
+Prefer PR-diff scope, then branch, then class. Full-module runs are
+baselines (nightly/weekly), not per-change checks.
+
+- Mutate only changed, covered code in review. Cap the mutants shown per
+  review at 10; a short list of real findings beats a wall of noise.
+- Know which "incremental" you have. Result-cache reuse (reusing old
+  verdicts) is **not** diff scoping, and can report a whole-package score
+  for a small PR. When the tool cannot scope truly, filter its report to
+  mutants inside the changed ranges and **recompute the diff score**:
+  detected = killed + timeout; undetected = survived + no coverage.
+  Run `scripts/normalise_pit_report.py` (PIT) or
+  `scripts/normalise_stryker_report.py` (StrykerJS), then
+  `scripts/diff_score.py`. Build `changed_ranges.json` from
+  `git diff -U0 <base>...HEAD` as `{"src/.../File.java": [[start, end], ...]}`.
+  If no mutant falls inside the diff, report "no mutants in diff" — never
+  0% or 100%.
+  Report the diff score as the PR number; label any broader score as such.
+- Estimate cost before running (mutants × relevant-test time). If it blows
+  the budget, narrow scope before adding parallelism, and ask.
+
+## Step 4 — Triage and explain survivors
+
+Load `references/triage-and-equivalents.md` before classifying. Classify
+every surviving mutant:
+
+- **Real gap** — observable behaviour changed and no test noticed: missing
+  boundary case, unasserted result or side effect, or no coverage at all.
+- **Equivalent mutant** — behaviour provably unchanged. Classify with a
+  reason and confidence (high/medium/low); never silently remove it from
+  the denominator. Mark equivalents in the normalised JSON with status
+  `Equivalent` so both scores are reported. Low confidence in
+  money-moving logic needs human confirmation.
+- **Dead code / untestable seam** — the survivor is a design smell. Recommend
+  the refactor or seam instead of more tests.
+- **Noise / accepted risk** — logging, formatting, defensive branches.
+  Exclude only with a written reason and an expiry, never silently.
+
+Rank real gaps by domain criticality × proximity to the change × operator
+lethality, and present a capped working list. For each survivor give: the
+mutant diff, a plain-language fault story ("if this guard disappeared, a
+retried payment would charge twice"), a witness-test sketch, and the pyramid
+level where that witness belongs.
+
+A surviving mutant in money-moving logic is a finding, not a statistic.
+
+## Step 5 — Manual and domain mutants
+
+Where the tool has no operator — business rules, ordering, idempotency,
+retries, state machines, reconciliation — design mutants by hand or with the
+model. Load `references/domain-mutants-fintech.md` for the catalogue; each
+mutant falsifies one claim and names the witness that should kill it.
+
+Rules that make manual mutation credible:
+
+- **Applied, not mental.** Edit → run the relevant tests → expect red →
+  revert. A reasoned-only verdict must be labelled *unverified*.
+- **One mutant per claim**, plus a control mutant known to be caught.
+- Work in a copy/worktree; verify a clean tree after reverting. Never leave
+  a mutant behind, and never modify a test to make a mutant pass.
+- Record mutant → claim → witness → verdict. Survivors become a new test, a
+  documented equivalent/accepted risk, or a design finding — never ignored.
+
+## Step 6 — Kill loop, with anti-gaming guardrails
+
+When writing witness tests for survivors:
+
+- **Production code is read-only** in this loop. Never weaken, simplify or
+  restructure production code to kill a mutant.
+- Prefer strengthening an existing test over a new file; assert observable
+  behaviour and side effects, not implementation details.
+- No tautologies, no assertion-free tests, no mocking away the very
+  behaviour under mutation.
+- Prove each witness: red on the mutant, green on the original. A test that
+  passes on both proves nothing; a test that fails on both is broken.
+- Bound the retries. If a class plateaus, say it is a design problem
+  (bloated, untestable) instead of generating redundant tests.
+- Show the test diff for approval before presenting the work as done.
+
+## Step 7 — Report with evidence
+
+Report, in the standard shape: mode, tool and pinned version, scope and
+diff base, counts by status, diff score (and broader score only if labelled),
+top survivors with fault stories, equivalents with reasons, suppressions with
+expiry, runtime, and tests added or strengthened. Attach real command
+output. Never invent numbers, never present coverage gain as mutation
+evidence, and never quote a benchmark statistic without its source and
+version. If the run failed or did not happen, say so; an estimate is not
+a score.
+
+Success is not the score. Success is accepted witness tests per survivor
+shown, and survivor precision — the share of findings a human judges to be
+real gaps.

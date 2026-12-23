@@ -1,0 +1,868 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<title>Teste mutante com IA — o estudo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;650;800;900&family=IBM+Plex+Mono:wght@400;500;700&family=Newsreader:ital,opsz,wght@1,6..72,500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#edf2ec; --bg2:#e2eae1; --panel:#fbfdfb; --panel2:#f0f5ef;
+  --ink:#111a15; --muted:#526158; --line:#c7d4c7;
+  --green:#087a48; --green-soft:#d9f2e2; --coral:#d84a22; --coral-soft:#ffe3d8;
+  --blue:#2456d6; --blue-soft:#dfe8ff; --amber:#9a6500; --amber-soft:#ffedbe;
+  --code-bg:#101a14; --code-ink:#dcefe0;
+  --shadow:0 18px 45px rgba(17,40,26,.13);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0c120e; --bg2:#101914; --panel:#141e17; --panel2:#18241b;
+    --ink:#e9f2ea; --muted:#a7b8ab; --line:#2b3d30;
+    --green:#4ade80; --green-soft:#173625; --coral:#ff8a66; --coral-soft:#3d2118;
+    --blue:#8fb0ff; --blue-soft:#1d2c52; --amber:#ffd166; --amber-soft:#3a2f12;
+    --code-bg:#08100b; --code-ink:#dcefe0; --shadow:0 18px 45px rgba(0,0,0,.4);
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+body{margin:0;background:
+  linear-gradient(var(--line) 1px,transparent 1px),
+  linear-gradient(90deg,var(--line) 1px,transparent 1px),var(--bg);
+  background-size:56px 56px,56px 56px,auto;background-position:center top;
+  color:var(--ink);font-family:Archivo,system-ui,sans-serif;line-height:1.55;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+body::before{content:"";position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 88%,transparent);pointer-events:none;z-index:0}
+main,header.top,footer{position:relative;z-index:1}
+a{color:var(--blue);text-underline-offset:3px}
+button{font:inherit;cursor:pointer;min-height:40px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+.hero>*,.grid2>*,.grid3>*,.arch>*,.tool-grid>*,.flow>*,.stat-row>*,.company>*,.rank-row>*{min-width:0}
+code{overflow-wrap:anywhere}
+.top{padding:18px 0 0}
+.toprow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.stamp{font-family:"IBM Plex Mono",monospace;font-size:.78rem;color:var(--muted)}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+nav a{display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);text-decoration:none;font-size:.86rem;font-weight:650}
+nav a:hover{border-color:var(--green);color:var(--green)}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1.08fr .92fr;gap:34px;align-items:center;padding:44px 0 30px}
+h1{font-size:clamp(2.5rem,5.4vw,4.15rem);line-height:.98;letter-spacing:-.03em;margin:0 0 18px;font-weight:900}
+h1 .hl{color:var(--green)}
+h1 .strike{text-decoration:line-through;text-decoration-color:var(--coral);text-decoration-thickness:.07em}
+.lede{font-size:1.13rem;color:var(--muted);max-width:36em;margin:0 0 20px}
+.lede strong{color:var(--ink)}
+.thesis{font-family:Newsreader,serif;font-style:italic;font-size:1.28rem;border-left:4px solid var(--green);padding:4px 0 4px 16px;margin:22px 0}
+.thesis small{display:block;font-family:"IBM Plex Mono",monospace;font-style:normal;font-size:.72rem;color:var(--muted);margin-top:6px;letter-spacing:.04em}
+.verdict{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:999px;font-weight:750;font-size:.88rem;border:1px solid var(--line);background:var(--panel)}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.dot.g{background:var(--green)} .dot.c{background:var(--coral)} .dot.a{background:var(--amber)} .dot.b{background:var(--blue)}
+
+/* lab card */
+.lab{background:var(--code-bg);color:var(--code-ink);border-radius:20px;box-shadow:var(--shadow);overflow:hidden;border:1px solid var(--line)}
+.lab-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.14);font-family:"IBM Plex Mono",monospace;font-size:.8rem}
+.lab-head .live{color:#4ade80}
+.lab pre{margin:0;padding:18px;font-family:"IBM Plex Mono",monospace;font-size:.86rem;line-height:1.65;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
+.lab .del{color:#ff9d7e;text-decoration:line-through}
+.lab .add{color:#7bf0a8}
+.lab .cm{color:#8aa893}
+.lab-controls{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px 6px}
+.lab-controls button{background:transparent;color:var(--code-ink);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:7px 13px;font-size:.85rem;font-weight:650}
+.lab-controls button[aria-pressed="true"]{background:#4ade80;color:#0c1a10;border-color:#4ade80}
+.lab-verdict{margin:12px 18px 18px;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,.07);font-size:.95rem}
+.lab-verdict b{font-family:"IBM Plex Mono",monospace;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:4px}
+.lab-verdict.killed b{color:#4ade80}.lab-verdict.survived b{color:#ff9d7e}.lab-verdict.equiv b{color:#ffd166}
+.lab-note{padding:0 18px 16px;font-size:.78rem;color:#8aa893;font-family:"IBM Plex Mono",monospace}
+
+/* sections */
+section{padding:34px 0 8px}
+.sec-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+.sec-num{font-family:"IBM Plex Mono",monospace;font-weight:700;color:var(--green);font-size:.9rem}
+h2{font-size:clamp(1.65rem,3.6vw,2.4rem);letter-spacing:-.02em;line-height:1.08;margin:0;font-weight:850}
+.sec-sub{color:var(--muted);max-width:52em;margin:6px 0 22px}
+h3{font-size:1.12rem;margin:0 0 8px;letter-spacing:-.01em}
+p{margin:0 0 12px}
+.small{font-size:.88rem;color:var(--muted)}
+.src{font-family:"IBM Plex Mono",monospace;font-size:.74rem;color:var(--muted)}
+.src a{color:var(--muted)}
+.badge{display:inline-block;font-family:"IBM Plex Mono",monospace;font-size:.68rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:999px;vertical-align:middle}
+.badge.v{background:var(--green-soft);color:var(--green)}
+.badge.i{background:var(--amber-soft);color:var(--amber)}
+.badge.r{background:var(--coral-soft);color:var(--coral)}
+.badge.b{background:var(--blue-soft);color:var(--blue)}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px}
+.card p:last-child{margin-bottom:0}
+.big-num{font-size:2.5rem;font-weight:900;letter-spacing:-.03em;line-height:1;color:var(--green)}
+.big-num.coral{color:var(--coral)} .big-num.blue{color:var(--blue)}
+.stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:22px 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.stat .n{font-size:1.9rem;font-weight:900;letter-spacing:-.02em;line-height:1.05}
+.stat .l{font-size:.86rem;color:var(--muted);margin-top:5px}
+
+/* bars */
+.bar-row{display:grid;grid-template-columns:170px 1fr 76px;gap:12px;align-items:center;margin:10px 0;font-size:.92rem}
+.bar-track{height:16px;background:var(--panel2);border:1px solid var(--line);border-radius:99px;overflow:hidden}
+.bar-fill{height:100%;border-radius:99px;background:var(--green)}
+.bar-fill.coral{background:var(--coral)} .bar-fill.blue{background:var(--blue)} .bar-fill.amber{background:var(--amber)}
+.bar-val{font-family:"IBM Plex Mono",monospace;font-weight:700;text-align:right;font-size:.88rem}
+
+/* company rows */
+.company{display:grid;grid-template-columns:190px 1fr 240px;gap:18px;padding:20px 0;border-top:1px solid var(--line);align-items:start}
+.company:last-child{border-bottom:1px solid var(--line)}
+.company .name{font-weight:900;font-size:1.25rem;letter-spacing:-.01em}
+.company .role{font-family:"IBM Plex Mono",monospace;font-size:.75rem;color:var(--muted);margin-top:3px}
+.assess{font-weight:700}
+.assess.leader{color:var(--green)} .assess.mid{color:var(--amber)} .assess.none{color:var(--coral)}
+
+/* filter + explorer */
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.filters button{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:8px 15px;font-weight:700;font-size:.9rem}
+.filters button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.mutant-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mutant-list li{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 17px;font-size:.95rem}
+.mutant-list li::before{content:"mutante → ";font-family:"IBM Plex Mono",monospace;font-size:.72rem;font-weight:700;color:var(--coral);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:4px}
+.witness{margin-top:16px;background:var(--green-soft);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.witness b{color:var(--green)}
+
+/* tools */
+.tool-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.tool{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:19px;display:flex;flex-direction:column;gap:8px}
+.tool h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.tool .lang{font-family:"IBM Plex Mono",monospace;font-size:.75rem;color:var(--muted);font-weight:500}
+.tool p{font-size:.92rem;color:var(--muted);margin:0}
+.tool .meta{margin-top:auto;padding-top:8px;border-top:1px dashed var(--line);font-size:.84rem;display:grid;gap:4px}
+.tool .meta span b{color:var(--ink)}
+.tagrow{display:flex;flex-wrap:wrap;gap:6px}
+.hidden{display:none!important}
+
+/* matrix */
+.matrix{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel)}
+.matrix>div{padding:14px 16px;border-top:1px solid var(--line);font-size:.93rem}
+.matrix>div:nth-child(-n+3){border-top:none;background:var(--panel2);font-weight:850}
+.yes{color:var(--green);font-weight:800}.no{color:var(--coral);font-weight:800}.warn{color:var(--amber);font-weight:800}
+
+/* ranking */
+.rank{display:grid;gap:0;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--panel)}
+.rank-row{display:grid;grid-template-columns:52px 1fr auto;gap:16px;padding:17px 20px;border-top:1px solid var(--line);align-items:start}
+.rank-row:first-child{border-top:none}
+.rank-row .pos{font-family:"IBM Plex Mono",monospace;font-weight:700;font-size:1.3rem;color:var(--green)}
+.rank-row.top3{background:var(--panel2)}
+.rank-row p{color:var(--muted);font-size:.93rem;margin:3px 0 0}
+.meters{display:grid;gap:5px;min-width:150px;font-family:"IBM Plex Mono",monospace;font-size:.7rem;color:var(--muted)}
+.meter{display:grid;grid-template-columns:58px 70px;gap:8px;align-items:center}
+.meter .bar-track{height:8px}
+
+/* architecture */
+.arch{display:grid;grid-template-columns:1.05fr .95fr;gap:18px;align-items:start}
+pre.tree{background:var(--code-bg);color:var(--code-ink);border-radius:16px;padding:20px;font-family:"IBM Plex Mono",monospace;font-size:.83rem;line-height:1.6;overflow-x:auto;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+.modes{display:grid;gap:10px}
+.mode{display:flex;gap:13px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 17px}
+.mode code{font-family:"IBM Plex Mono",monospace;font-weight:700;color:var(--green);flex:none}
+.mode p{margin:0;font-size:.93rem;color:var(--muted)}
+.copy-btn{margin-top:12px;background:var(--ink);color:var(--bg);border:none;border-radius:999px;padding:10px 18px;font-weight:750}
+
+/* roadmap */
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.steps button{width:52px;height:52px;border-radius:50%;border:2px solid var(--line);background:var(--panel);color:var(--ink);font-weight:900;font-size:1.05rem}
+.steps button[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#fff}
+.step-panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px}
+.step-panel .when{font-family:"IBM Plex Mono",monospace;font-size:.78rem;color:var(--green);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+
+/* flow */
+.flow{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:18px 0}
+.flow-step{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;position:relative}
+.flow-step .n{font-family:"IBM Plex Mono",monospace;color:var(--green);font-weight:700;font-size:.78rem}
+.flow-step p{font-size:.88rem;color:var(--muted);margin:5px 0 0}
+.callout{border-radius:16px;padding:20px 22px;margin:20px 0;border:1px solid var(--line)}
+.callout.amber{background:var(--amber-soft)} .callout.coral{background:var(--coral-soft)} .callout.green{background:var(--green-soft)}
+.callout p:last-child{margin-bottom:0}
+ul.tight{margin:0;padding-left:20px} ul.tight li{margin:7px 0}
+footer{padding:44px 0 40px;color:var(--muted);font-size:.9rem}
+.sources{columns:2;column-gap:36px;font-size:.88rem}
+.sources li{margin:0 0 9px;break-inside:avoid;word-break:break-word}
+@media (max-width:900px){
+  .hero,.grid2,.arch{grid-template-columns:minmax(0,1fr)}
+  .grid3,.tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .company{grid-template-columns:minmax(0,1fr);gap:6px}
+  .flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sources{columns:1}
+}
+@media (max-width:620px){
+  .grid3,.tool-grid,.mutant-list,.flow{grid-template-columns:minmax(0,1fr)}
+  h1 .strike{white-space:normal}
+  .bar-row{grid-template-columns:100px minmax(0,1fr) 64px;font-size:.84rem}
+  .matrix{grid-template-columns:1fr}
+  .matrix>div{border-top:1px solid var(--line)}
+  .matrix>div:nth-child(-n+3){display:none}
+  .matrix .cell::before{content:attr(data-h)": ";font-weight:800;color:var(--muted)}
+  .rank-row{grid-template-columns:38px minmax(0,1fr)}
+  .meters{grid-column:2;min-width:0}
+  h1{font-size:2.55rem}
+}
+
+/* === hero redesign === */
+.sitebar{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.sitebar-in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:18px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;letter-spacing:-.02em;color:var(--ink);text-decoration:none;white-space:nowrap}
+.brand img{width:30px;height:30px;border-radius:8px}
+.sitebar nav{margin:0 0 0 auto;display:flex;gap:4px;flex-wrap:nowrap}
+.sitebar nav a{border:0;background:transparent;padding:7px 11px;font-size:.9rem}
+.langswitch{display:flex;gap:2px;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--panel);white-space:nowrap}
+.langswitch a{padding:4px 11px;border-radius:999px;text-decoration:none;color:var(--muted);font-size:.85rem;font-weight:700}
+.langswitch a[aria-current="page"]{background:var(--ink);color:var(--bg)}
+.hero-new{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:44px;align-items:center;padding:56px 0 44px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-family:"IBM Plex Mono",monospace;font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--green);background:var(--green-soft);border:1px solid var(--line);padding:7px 13px;border-radius:999px}
+.eyebrow::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green)}
+.hero-new h1{font-size:clamp(2.3rem,5.2vw,3.9rem);line-height:1.02;letter-spacing:-.03em;font-weight:900;margin:20px 0 16px}
+.subhead{font-size:1.14rem;color:var(--muted);max-width:34em;margin:0 0 26px}
+.terminal{display:flex;align-items:center;gap:10px;background:var(--code-bg);color:var(--code-ink);border:1px solid var(--line);border-radius:14px;padding:8px 8px 8px 16px;box-shadow:var(--shadow);max-width:560px}
+.terminal .prompt{color:#4ade80;font-family:"IBM Plex Mono",monospace;font-weight:700}
+.terminal code{font-family:"IBM Plex Mono",monospace;font-size:.95rem;overflow-x:auto;white-space:nowrap;flex:1;min-width:0;padding:8px 0}
+.copybtn{flex:none;background:rgba(255,255,255,.1);color:var(--code-ink);border:1px solid rgba(255,255,255,.25);border-radius:9px;padding:8px 14px;font-weight:700;font-size:.85rem;min-height:38px}
+.copybtn:hover{background:rgba(255,255,255,.2)}
+.cta-row{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0 20px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:12px;font-weight:800;text-decoration:none;font-size:1rem;border:1px solid transparent}
+.btn-primary{background:#2ea043;color:#fff}
+.btn-primary:hover{background:#27853a}
+.btn-secondary{background:var(--panel);color:var(--ink);border-color:var(--line)}
+.btn-secondary:hover{border-color:#0a66c2;color:#0a66c2}
+.trust{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--muted);font-size:.9rem;font-weight:650;margin:0 0 26px;padding:0;list-style:none}
+.trust li::before{content:"✓ ";color:var(--green);font-weight:900}
+.author-row{display:flex;align-items:center;gap:11px;border-top:1px solid var(--line);padding-top:18px}
+.author-row img{width:38px;height:38px;border-radius:50%}
+.author-row .who{font-size:.92rem;line-height:1.35}
+.author-row .who span{color:var(--muted)}
+.author-row a{display:inline-flex;vertical-align:middle;margin-left:6px;border-radius:6px}
+.gif-card{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.gif-card figcaption{display:flex;justify-content:space-between;gap:10px;padding:13px 18px;border-bottom:1px solid var(--line);font-family:"IBM Plex Mono",monospace;font-size:.8rem;color:var(--muted)}
+.gif-card img{display:block;width:100%;height:auto}
+.skill-sec{margin:8px 0 12px;padding:30px;border:1px solid var(--line);border-radius:20px;background:var(--panel)}
+.skill-sec h2{margin:0 0 14px}
+.skill-sec ul{display:grid;grid-template-columns:1fr 1fr;gap:10px 28px;padding-left:20px;margin:16px 0}
+.research-intro{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:44px;align-items:start;padding:34px 0 6px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:8px}
+@media (max-width:900px){
+ .hero-new,.research-intro{grid-template-columns:1fr;gap:28px;padding-top:36px}
+ .sitebar nav{display:none}
+ .skill-sec ul{grid-template-columns:1fr}
+ .skill-sec{padding:22px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<meta name="description" content="mutation-testing: skill agnóstica de IA que roda teste de mutação escopado no diff, tria sobreviventes por risco de domínio e prova cada achado com teste testemunha. Adaptadores PIT e StrykerJS verificados em CI.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Teste mutante com IA — distributed-qa-ai">
+<meta property="og:description" content="Seus testes passam. Eles perceberiam se o código estivesse errado? Skill de teste de mutação escopada no diff para agentes de IA, por Michelee Ayumi Murai.">
+<meta property="og:url" content="https://mihayumi.github.io/distributed-qa-ai/pt.html">
+<meta property="og:image" content="https://mihayumi.github.io/distributed-qa-ai/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+</head>
+<body>
+<header class="sitebar"><div class="sitebar-in">
+<a class="brand" href="pt.html"><img src="logo.svg" alt="">distributed-qa-ai</a>
+<nav aria-label="Sections"><a href="#skill">A skill</a><a href="#veredito">O estudo</a><a href="#numeros">Números</a><a href="#ferramentas">Ferramentas</a></nav>
+<div class="langswitch"><a href="pt.html" aria-current="page">Português</a><a href="index.html">English</a></div>
+</div></header>
+<main class="wrap">
+<div class="hero-new">
+<div>
+<span class="eyebrow">Agent Skill · teste de mutação</span>
+<h1>Teste mutante com IA: o diferencial não é <span class="strike">rodar a ferramenta</span>, é <span class="hl">saber qual mutante importa</span>.</h1>
+<p class="subhead">Uma skill de teste de mutação escopada no diff para agentes de IA: muta só o código alterado, ranqueia os sobreviventes por risco de domínio e propõe o teste testemunha de cada achado — sem poluir o seu repositório.</p>
+<div class="terminal"><span class="prompt" aria-hidden="true">$</span><code>npx skills add mihayumi/distributed-qa-ai</code><button class="copybtn" type="button" data-copy="npx skills add mihayumi/distributed-qa-ai" data-copied="Copiado ✓">Copiar</button></div>
+<div class="cta-row"><a class="btn btn-primary" href="https://github.com/mihayumi/distributed-qa-ai">Ver no GitHub</a><a class="btn btn-secondary" href="https://www.linkedin.com/in/michelee-ayumi-murai/">Falar no LinkedIn</a></div>
+<ul class="trust"><li>PIT + StrykerJS verificados em CI</li><li>Licença MIT</li><li>Agnóstica a IA · formato aberto Agent Skills</li></ul>
+<div class="author-row"><img src="https://github.com/mihayumi.png" alt="Michelee Ayumi Murai" width="38" height="38"><div class="who"><strong>Michelee Ayumi Murai</strong><a href="https://www.linkedin.com/in/michelee-ayumi-murai/" aria-label="LinkedIn de Michelee Ayumi Murai" title="LinkedIn" style="display:inline-flex;vertical-align:middle;margin-left:8px"><svg width="26" height="26" viewBox="0 0 24 24" fill="#0a66c2" aria-hidden="true"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.47-.9 1.63-1.85 3.36-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.72v20.55C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.72C24 .77 23.2 0 22.22 0z"/></svg></a><a href="https://www.instagram.com/alem.do.teste" aria-label="Instagram @alem.do.teste" title="@alem.do.teste" style="display:inline-flex;vertical-align:middle;margin-left:6px"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="igg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".35" stop-color="#fa7e1e"/><stop offset=".65" stop-color="#d62976"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect width="24" height="24" rx="6" fill="url(#igg)"/><rect x="4.5" y="4.5" width="15" height="15" rx="4.5" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="3.6" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="17.2" cy="6.8" r="1.3" fill="#fff"/></svg></a><br><span>Engenheira de QA Sênior · projeto pessoal, exemplos fictícios</span></div></div>
+</div>
+<figure class="gif-card"><figcaption><span>demo · sobrevivente → teste de fronteira → morto</span><span>demo.gif</span></figcaption><img src="demo.gif" alt="Demo de mutação: mutante sobrevivente morto por teste de fronteira"></figure>
+</div>
+<section class="skill-sec" id="skill">
+<h2 style="margin-top:0">A skill: mutation-testing</h2>
+<p><strong>Seus testes passam. Mas eles perceberiam se o código estivesse errado?</strong> Num exemplo de pagamento, todos os testes passavam — troquei <code>&gt;</code> por <code>&gt;=</code> na validação de saldo e eles continuaram passando: nenhum teste cobrava exatamente o valor disponível. É isso que o teste de mutação revela.</p>
+<ul><li><strong>Escopo no diff:</strong> muta só o código alterado e recalcula o score do PR — nada de rodar a suíte inteira contra milhares de mutantes.</li><li><strong>Triagem por risco:</strong> sobreviventes ranqueados por criticidade de domínio, com catálogo de mutantes fintech — dinheiro, idempotência, retries, reconciliação.</li><li><strong>Prova, não opinião:</strong> a skill pede e propõe, para cada achado, o teste testemunha que mataria o mutante — com prova vermelho no mutante e verde no original quando aplicado.</li><li><strong>Sem poluir seu repositório:</strong> roda fora do projeto, numa cópia temporária, com versão fixada, e não instala nada no seu repositório sem a sua aprovação.</li></ul>
+
+</section>
+<p class="stamp" style="margin:26px 0 0">Pesquisa de 22 dez 2026 · fontes citadas em cada número — <span class="badge v">verificado</span> = dito pela fonte, <span class="badge i">inferência</span> = síntese para a skill</p>
+<div class="research-intro"><div><p class="lede">Skills públicas de mutation testing já existem aos montes — quase todas são a receita genérica “instala a ferramenta, roda, lê o score, tria sobreviventes”. <strong>Nenhuma das skills amostradas combina mutantes de domínio fintech, mutação manual por claim, score verdadeiro do diff, classificador de equivalentes e loop de kill verificado sem poluir o repositório.</strong> Essa combinação é o diferencial desta skill. <span class="badge i">inferência</span></p>
+    <div class="thesis">“The test pyramid decides where AI belongs.”<small>A IA propõe mutantes e testes no nível mais barato capaz de testemunhar a falha; níveis caros recebem poucos mutantes, só por claim.</small></div>
+    <div class="verdict">
+      <span class="chip"><span class="dot g"></span>1 skill genérica + adaptadores por linguagem</span>
+      <span class="chip"><span class="dot c"></span>Não: uma skill por linguagem</span>
+      <span class="chip"><span class="dot b"></span>Agnóstica a IA: formato aberto Agent Skills</span>
+    </div></div><div class="lab" aria-label="Exemplo ilustrativo de mutantes">
+    <div class="lab-head"><span>mutant-lab · exemplo ilustrativo</span><span class="live">● rodando testes</span></div>
+    <pre id="lab-code"><span class="cm">// cobrança com idempotência</span>
+if (repo.exists(idempotencyKey)) {
+  return repo.result(idempotencyKey);
+}
+charge(card, amount);</pre>
+    <div class="lab-controls" role="group" aria-label="Escolher mutante">
+      <button data-mutant="killed" aria-pressed="true">Remover o check da chave</button>
+      <button data-mutant="survived" aria-pressed="false">Chave só por usuário</button>
+      <button data-mutant="equiv" aria-pressed="false">Trocar comentário</button>
+    </div>
+    <div class="lab-verdict killed" id="lab-verdict"><b>Morto ✓</b><span id="lab-text">O teste de retry com a mesma chave fica vermelho: sem o check, a segunda chamada cobra de novo. É esse o trabalho de um teste-testemunha.</span></div>
+    <p class="lab-note">Nenhum operador clássico inventa “chave escopada errado”. Mutante de domínio, sim — é aí que mora o diferencial.</p>
+  </div></div>
+<!-- VEREDITO -->
+<section id="veredito">
+  <div class="sec-head"><span class="sec-num">01</span></div>
+<h2>O veredito em 30 segundos</h2></div>
+  <p class="sec-sub">O centro de gravidade mudou: mutation testing clássico era operador gera mutante + humano escreve teste + um score. Entre 2024 e 2026, LLMs entraram em quatro lugares — gerar mutantes mais realistas e específicos, escrever testes que matam sobreviventes, classificar equivalentes e priorizar quais mutantes valem atenção.</p>
+  <div class="grid3">
+    <div class="card"><h3>Híbrido vence <span class="badge i">inferência</span></h3><p>Operadores para <b>largura e score</b> (baratos, determinísticos, compilam). LLM/manual para <b>profundidade e risco</b> (falhas de domínio que operador não expressa). Verificação mecânica para os dois.</p></div>
+    <div class="card"><h3>Diff primeiro, sempre</h3><p>A lição pré-LLM do Google continua governando o custo: mutar só código <b>alterado e coberto</b>, na revisão, com teto de mutantes por linha/review — sobrevivente vira achado de review, não culto ao score global. <span class="src"><a href="https://arxiv.org/pdf/2102.11378">arxiv.org · TSE 2021</a></span></p></div>
+    <div class="card"><h3>Score não é a métrica</h3><p>Métrica de sucesso sugerida: <b>testes-testemunha aceitos por sobrevivente mostrado</b> e <b>precisão do sobrevivente</b> (fração julgada gap real) — ecoando os 73% de aceitação da Meta e a fração de mutantes úteis do Google. <span class="badge i">inferência</span></p></div>
+  </div>
+  <div class="stat-row">
+    <div class="stat"><div class="n">10.795</div><div class="l">classes Android Kotlin no deploy do ACH da Meta (28 out–31 dez 2024), em 7 plataformas</div></div>
+    <div class="stat"><div class="n">9.095</div><div class="l">mutantes gerados e <b>571</b> testes de hardening de privacidade produzidos</div></div>
+    <div class="stat"><div class="n">73%</div><div class="l">dos testes aceitos por engenheiros nos test-a-thons Messenger/WhatsApp; 36% julgados relevantes p/ privacidade</div></div>
+    <div class="stat"><div class="n">até 70%</div><div class="l">de economia de tempo relatada pela Atlassian vs. manual, com ~1.500 mutantes mortos num projeto de migração</div></div>
+  </div>
+  <p class="src">Fontes: <a href="https://arxiv.org/abs/2501.12862">arxiv.org/abs/2501.12862</a> (paper FSE 2025) · <a href="https://www.atlassian.com/blog/development/automating-mutation-coverage-with-ai">atlassian.com</a> (leitura primária). Números de papers diferentes usam benchmarks/definições diferentes e <b>não são diretamente comparáveis</b>.</p>
+</section>
+
+<!-- BIG TECHS -->
+<section id="bigtechs">
+  <div class="sec-head"><span class="sec-num">02</span><h2>NVIDIA, Anthropic, Meta, Google, Microsoft — quem fez o quê</h2></div>
+  <p class="sec-sub">O que a pesquisa encontrou: só a Meta tem deploy industrial publicado de mutante-LLM + teste-LLM + equivalência. Anthropic e NVIDIA <b>não têm</b> paper/produto público de mutation testing de software encontrado nesta pesquisa — ausência de evidência não é prova de ausência interna.</p>
+
+  <div class="company">
+    <div><div class="name">Meta</div><div class="role">ACH · FSE 2025</div></div>
+    <div><p><b>Automated Compliance Hardening</b> inverte o fluxo clássico: o engenheiro descreve uma preocupação em texto livre (ex.: privacidade), o LLM gera poucos mutantes específicos ainda não detectados, um agente de equivalência filtra, e o LLM gera testes que matam o resto. Resumo da própria Meta: não é a primeira vez que cada metade aparece, mas é a primeira combinação deployada em larga escala industrial.</p>
+    <p class="src"><a href="https://engineering.fb.com/2025/02/05/security/revolutionizing-software-testing-llm-powered-bug-catchers-meta-ach/">engineering.fb.com · 5 fev 2025</a> · <a href="https://engineering.fb.com/2025/09/30/security/llms-are-the-key-to-mutation-testing-and-better-compliance/">post de 30 set 2025</a> · <a href="https://dl.acm.org/doi/10.1145/3696630.3728544">ACM FSE 2025</a></p></div>
+    <div class="assess leader">Líder. A referência industrial.</div>
+  </div>
+
+  <div class="company">
+    <div><div class="name">Google</div><div class="role">Mutagenesis · TSE 2021 (pré-LLM)</div></div>
+    <div><p>Mutação prática em escala: só código alterado e coberto, na revisão; filtro de nós “áridos”; no máximo ~1 mutante/linha e teto por review; seleção probabilística de operador a partir de resultados históricos. Validado com <b>&gt;24.000 desenvolvedores, &gt;1.000 projetos, ~17M mutantes em 760k mudanças, 2M exibidos</b>. Nenhum produto/paper de mutação com LLM do Google foi encontrado; um blog do Google Cloud (2026) descreve gates de mutação num experimento interno multi-agente (sobreviventes realimentados por ≤2 ciclos de reparo, −14% de gaps de teste fraco) — trate como relato de experimento, não produto.</p>
+    <p class="src"><a href="https://arxiv.org/pdf/2102.11378">arxiv.org/pdf/2102.11378</a> · <a href="https://cloud.google.com/blog/topics/developers-practitioners/designing-better-loops-how-to-build-reliable-guardrails-for-multi-agent-coding">cloud.google.com</a> · A cifra “mutantes úteis de ~15% → ~89% em seis anos” vem de resumo secundário — trate o número exato como secundário.</p></div>
+    <div class="assess leader">Líder em escala e disciplina de custo; detalhe LLM não é público.</div>
+  </div>
+
+  <div class="company">
+    <div><div class="name">Microsoft / GitHub</div><div class="role">LLMorpheus · code-testing-generator</div></div>
+    <div><p><b>LLMorpheus</b> nasceu no GitHub Next: troca um fragmento por <code>PLACEHOLDER</code> em locais escolhidos por regra e pede ao LLM substituições bugadas; JavaScript, 13 pacotes, mutantes parecidos com bugs reais que os operadores do StrykerJS não produzem (arXiv abr 2024; IEEE TSE 2025). O repo original foi arquivado em favor de <code>neu-se/llmorpheus</code> e avisa que resultados são não-determinísticos — protótipo de pesquisa, não feature do Copilot.</p>
+    <p>Em 2026, o agente open-source <b>code-testing-generator</b> (em <code>dotnet/skills</code>) embutiu “pequenas mudanças de código que deveriam fazer os testes falharem — uma forma leve de mutation testing” como etapa de verificação, junto de checagem de assertion fraca: <b>140/152 tarefas (92,1%) vs. 120/152</b> do Copilot padrão com o mesmo modelo; SWE Atlas <b>36,4% vs. 27,3%</b>. Explicitamente não altera código de produção e só faz unit test.</p>
+    <p class="src"><a href="https://export.arxiv.org/abs/2404.09952">export.arxiv.org/abs/2404.09952</a> · <a href="https://github.com/githubnext/llmorpheus">github.com/githubnext/llmorpheus</a> · <a href="https://devblogs.microsoft.com/dotnet/polyglot-unit-testing-agent/">devblogs.microsoft.com</a> (leitura primária)</p></div>
+    <div class="assess mid">Shipou workflow de agente com mutação manual leve — validação forte do modo manual, e concorrente a bater em profundidade. <span class="badge i">inferência</span></div>
+  </div>
+
+  <div class="company">
+    <div><div class="name">Anthropic</div><div class="role">plataforma, não praticante</div></div>
+    <div><p>Nenhum paper/produto de mutation testing da Anthropic encontrado. A contribuição relevante é o <b>formato Agent Skills</b> em si: criado em out 2025, padrão aberto em dez 2025 — é ele que torna sua skill agnóstica a IA. Skills da comunidade para Claude existem (seção 07).</p>
+    <p class="src"><a href="https://agentscamp.com/guides/skills/agent-skills-open-standard">agentscamp.com</a></p></div>
+    <div class="assess mid">Plataforma, não praticante — nas fontes públicas.</div>
+  </div>
+
+  <div class="company">
+    <div><div class="name">NVIDIA</div><div class="role">sem programa direto encontrado</div></div>
+    <div><p>Nenhum paper/produto de mutation testing (software) da NVIDIA encontrado; a busca no site retorna “mutation calling” de genômica (Parabricks) e vagas sem relação. Dois artefatos adjacentes: (1) uma Agent Skill dentro do repo TensorRT-Edge-LLM exigindo que toda assertion C++ nova seja mutation-testada manualmente, com disciplina de reverter e re-rodar — um ótimo exemplar de mutação manual; (2) AVO (2026), operadores de variação agênticos para busca evolutiva de kernels — mutação no sentido de programação genética, não de teste (fonte secundária).</p>
+    <p class="src"><a href="https://github.com/NVIDIA/TensorRT-Edge-LLM/blob/main/skills/edge-llm-cpp-test/SKILL.md">github.com/NVIDIA/TensorRT-Edge-LLM</a> · <a href="https://news.neo-ai.one/en/article/2116">news.neo-ai.one</a> (secundário)</p></div>
+    <div class="assess none">Sem programa direto; a skill in-repo é o exemplar útil.</div>
+  </div>
+
+  <div class="company">
+    <div><div class="name">Atlassian</div><div class="role">Rovo + PIT · 2025–2026</div></div>
+    <div><p>O deploy de workflow de agente mais instrutivo: Rovo Dev CLI + ferramentas MCP parseiam relatórios do PIT, miram <code>NO_COVERAGE</code>/<code>SURVIVED</code>, escrevem testes, re-rodam o PIT, iteram até um limiar de 80% e abrem PR. Cinco projetos Jira subiram, ex.: <b>56→80, 70→88, 83→96</b>. E os modos de falha, que valem ouro para os guardrails da sua skill: agente <b>modificando classes de implementação</b>, assertions sem sentido (<code>obj.equals(obj)</code>), testes redundantes com prompt genérico “mate os mutantes”, platô de ~60% em classes inchadas vs. &gt;80% nas bem estruturadas, loops e percentuais mal calculados.</p>
+    <p class="src"><a href="https://www.atlassian.com/blog/how-we-build/rovo-dev-cli-and-mutation-testing-to-write-better-tests">atlassian.com · Rovo + PIT</a> · <a href="https://www.atlassian.com/blog/development/automating-mutation-coverage-with-ai">atlassian.com · automating mutation coverage</a> (leitura primária)</p></div>
+    <div class="assess leader">Referência de workflow de agente — e catálogo de anti-padrões.</div>
+  </div>
+</section>
+
+<!-- NUMEROS -->
+<section id="numeros">
+  <div class="sec-head"><span class="sec-num">03</span><h2>Os números, com as ressalvas grudadas</h2></div>
+  <p class="sec-sub">Mutantes de LLM são melhores <em>e</em> mais bagunçados: mais diversos, mais perto de bugs reais, detectam mais falhas — ao custo de muito mais mutante que não compila, duplicado e equivalente. Qualquer skill que gere mutante com LLM precisa de filtro mecânico (compila? dedupe? equivalência trivial?) <b>antes</b> de gastar execução de teste ou atenção humana.</p>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>Detecção de falhas reais: LLM × regra <span class="badge v">verificado</span></h3>
+      <div class="bar-row"><span>Mutantes LLM</span><div class="bar-track"><div class="bar-fill" style="width:88%"></div></div><span class="bar-val">87,98%</span></div>
+      <div class="bar-row"><span>Mutantes por regra</span><div class="bar-track"><div class="bar-fill coral" style="width:42%"></div></div><span class="bar-val">41,64%</span></div>
+      <p class="small">Wang et al., estudo abrangente (arXiv jun 2024, revisado até jan 2026; TOSEM): 7 LLMs, 851 bugs Java reais (Defects4J + ConDefects), +46,34 p.p. de detecção — mas pior em não-compilável (+26,60 p.p.), duplicação (+10,14 p.p.) e equivalentes (+3,51 p.p.).</p>
+      <div class="callout amber" style="margin:14px 0 0"><p><b>Cuidado:</b> revisões anteriores do mesmo paper trazem outros números absolutos (ex.: 93% vs. 74%; 76,47% vs. 44,15%) porque definições/baselines mudaram. <b>Cite uma versão, nunca um número flutuante.</b></p></div>
+      <p class="src" style="margin-top:12px"><a href="https://arxiv.org/abs/2406.09843v4">arxiv.org/abs/2406.09843v4</a> · <a href="https://arxiv.org/html/2406.09843v2">revisão v2</a></p>
+    </div>
+
+    <div class="card">
+      <h3>SMART (2026): a fronteira de qualidade de geração</h3>
+      <p>RAG sobre bugs reais + chunking de código + fine-tuning em mutações acopladas a bug:</p>
+      <div class="bar-row"><span>Validade</span><div class="bar-track"><div class="bar-fill blue" style="width:66%"></div></div><span class="bar-val">42,89→65,6%</span></div>
+      <div class="bar-row"><span>Não-duplicado</span><div class="bar-track"><div class="bar-fill blue" style="width:96%"></div></div><span class="bar-val">87,38→95,62%</span></div>
+      <div class="bar-row"><span>Compilável</span><div class="bar-track"><div class="bar-fill blue" style="width:90%"></div></div><span class="bar-val">88,85→90,21%</span></div>
+      <div class="bar-row"><span>Detecção bug real</span><div class="bar-track"><div class="bar-fill" style="width:93%"></div></div><span class="bar-val">92,61%</span></div>
+      <p class="small">vs. 57,86% do LLMut; modelos pequenos de 7B igualando/superando GPT-4o. Mutantes melhores também melhoram localização de falha (+64 Top-1 sob MUSE, +57 sob Metallaxis) e priorização de testes. <span class="badge i">inferência</span> A ideia transferível para a skill: recuperar do <em>seu próprio</em> histórico de incidentes — catálogo de falhas fintech como contexto few-shot/RAG, mesmo sem fine-tuning.</p>
+      <p class="src"><a href="https://arxiv.org/abs/2603.24560">arxiv.org/abs/2603.24560</a> (arXiv 25 mar 2026, FSE 2026)</p>
+    </div>
+  </div>
+
+  <div class="grid3" style="margin-top:18px">
+    <div class="card"><h3>Matando sobreviventes com LLM</h3>
+      <ul class="tight">
+        <li><b>MuTAP (2024):</b> prompt aumentado com sobreviventes; 93,57% de mutation score em código bugado sintético, até 28% mais snippets falhos detectados que Pynguin/zero-/few-shot; testes gerados precisam de pós-processamento. <span class="src"><a href="https://arxiv.org/abs/2308.16557">arxiv</a></span></li>
+        <li><b>MUTGEN (2025, TSE):</b> feedback de mutação no prompt + geração iterativa em 204 sujeitos; motiva com suítes de <b>100% de cobertura e 4% de mutation score</b>. <span class="src"><a href="https://arxiv.org/abs/2506.02954">arxiv</a></span></li>
+        <li><b>LLMutantKiller (ISSTA 2026):</b> re-prompt dirigido por feedback; em 915 sobreviventes StrykerJS de 13 apps JS/TS, mata até <b>95,3%</b> dos sobreviventes que mudam comportamento, ~1,94 testes por mutante morto. <span class="src"><a href="https://faridehkhalili.com/papers/LLMutantKiller.pdf">PDF</a></span></li>
+        <li><b>AdverTest (ISSTA 2026):</b> par adversarial mutante × teste; detecção no Defects4J +8,56% sobre os melhores métodos LLM anteriores. <span class="src"><a href="https://arxiv.org/html/2602.08146">arxiv</a></span></li>
+      </ul>
+    </div>
+    <div class="card"><h3>Mutantes equivalentes: o ralo silencioso</h3>
+      <p>Equivalentes são <b>4–39%</b> dos mutantes em cenários reais. Tian et al. (ISSTA 2024), 3.302 pares Java: técnicas com LLM vencem EMD anterior por +35,69% de F1 em média; melhor F1 <b>81,88%</b> vs. 50,80% do TCE por compilador, na avaliação original.</p><p><b>Ressalva (Tandon et al., ISSTA 2026):</b> 98,11% dos métodos apareciam tanto no treino quanto no teste; separando os métodos, o F1 de 81,88% caiu para 48,55% em métodos não vistos, enquanto modelos recentes com raciocínio chegaram a 84–86%. Os números de Tian et al. não indicam o desempenho esperado em código novo. Fonte: <a href="https://doi.org/10.1145/3832250">doi.org/10.1145/3832250</a>.</p>
+      <p>No ACH da Meta, o agente de equivalência tinha precisão 0,79 / recall 0,47 — subindo a <b>0,95/0,96 com pré-processamento simples</b>, porque ~25% dos mutantes eram sintaticamente idênticos e 61% dos equivalentes diferiam só por um comentário enganoso.</p>
+      <p><span class="badge i">inferência-chave</span> A maior parte do ganho é <b>pré-filtro mecânico</b> (tirar comentário, normalizar, dedupe, compilar) antes de qualquer julgamento de LLM. Classificador deve dar probabilidade + motivo e <b>nunca</b> apagar sobrevivente do denominador em silêncio.</p>
+      <p class="src"><a href="https://arxiv.org/html/2408.01760v1">arxiv · Tian et al.</a> · <a href="https://ar5iv.labs.arxiv.org/html/2501.12862">ar5iv · ACH</a></p>
+    </div>
+    <div class="card"><h3>Seleção, priorização e o resto do mapa</h3>
+      <ul class="tight">
+        <li><b>PRIMG (EASE 2025):</b> modelo de ML sobre grafos de subsunção prevê utilidade do sobrevivente para priorizar geração de teste com LLM (Solidity); vence seleção aleatória. <span class="src"><a href="https://arxiv.org/html/2505.05584">arxiv</a></span></li>
+        <li><b>BugFarm:</b> muta statements menos atendidos em vários locais; 435k+ bugs de 1,9M+ mutantes, ~9s por mutação (SCAM 2025). Objetivo é desafiar modelos de predição/reparo, não avaliar suíte. <span class="src"><a href="https://arxiv.org/abs/2310.02407v2">arxiv</a></span></li>
+        <li><b>mutahunter:</b> open-source agnóstico a linguagem (jun 2024, AGPL-3.0), LLM via LiteLLM injeta falhas com contexto; exemplo do README: 7 mutantes, 57,14% de cobertura, custo de US$ 0,0006 num exemplo Java. Prova de viabilidade — pré-1.0, escala de exemplo, AGPL: referência, não dependência. <span class="src"><a href="https://github.com/codeintegrity-ai/mutahunter">github</a></span></li>
+      </ul>
+      <p class="small"><span class="badge i">inferência</span> Heurística barata aproxima a seleção: ranquear sobreviventes por linha alterada × criticidade de domínio × coberto-mas-sem-assertion × letalidade do operador, com teto na lista exibida.</p>
+    </div>
+  </div>
+</section>
+
+<!-- MANUAL -->
+<section id="manual">
+  <div class="sec-head"><span class="sec-num">04</span><h2>Mutação manual: a arma que ferramenta nenhuma tem</h2></div>
+  <p class="sec-sub">Mutação manual = humano ou agente desenha <b>poucos</b> mutantes raciocinando sobre claims/invariantes — não enumerando operadores — aplica cada um, roda os testes relevantes, espera vermelho, reverte. Três variantes: <b>mental</b> (só raciocínio; a mais fraca, propensa a alucinação), <b>aplicada</b> (editar → rodar → reverter; a forma crível) e <b>por claim em review</b> (um mutante por claim do PR + um mutante-controle sabidamente matável).</p>
+
+  <div class="grid2">
+    <div class="card"><h3>Exemplares verificados</h3>
+      <ul class="tight">
+        <li>Guia de praticante (2026): escolha a função que você mais odiaria ver falhar (ex.: cobrança), tente mutantes de fronteira/condição/operação/remoção-de-salvaguarda/valor na mão — “quinze minutos dizem mais que qualquer percentual de cobertura”. Padrão de prompt com duas instruções-chave: <b>não modifique nenhum teste</b> e <b>reverta antes do próximo mutante</b>, conferindo <code>git status</code> limpo. <span class="src"><a href="https://slekens.dev/en/blog/unit-testing-with-ai-03-checking-them/">slekens.dev</a></span></li>
+        <li><b>Mutantes por claim:</b> para cada claim do PR (“cache chaveado por tamanho <em>e</em> mtime”), o revisor escreve um mutante que a falsifica, mais um controle que sabidamente é pego — assim um verde prova que a suíte <em>consegue</em> ficar vermelha. Sobrevivente numa propriedade alegada = pedir mudança nomeando o teste-testemunha que falta. <span class="src"><a href="https://synapt.dev/blog/where-the-mutants-came-from/">synapt.dev</a></span></li>
+        <li>A skill in-repo da <b>NVIDIA</b>: toda assertion nova mutation-testada, mutação confirmada mudando o valor observado antes de concluir, reverter e re-rodar o alvo inteiro.</li>
+        <li>O agente da <b>Microsoft</b> institucionaliza mutação leve/mental como etapa de verificação.</li>
+        <li>Skills públicas já codificam modo mental (“gerar mutantes lendo o código e raciocinar se os testes falhariam”) com regra de nunca instalar ferramenta. <span class="badge i">inferência</span> Veredito só-mental não basta; mutação aplicada, com prova, é o diferencial. <span class="src"><a href="https://sokolinski.com/skille/en/s/mutation-testing-b447bd">sokolinski.com</a></span></li>
+      </ul>
+    </div>
+    <div>
+      <div class="matrix" role="table" aria-label="Manual versus automático">
+        <div>Situação</div><div>Manual</div><div>Ferramenta</div>
+        <div>Review de PR, poucas linhas, claims específicas</div><div class="cell" data-h="Manual"><span class="yes">✓</span> claim + controle</div><div class="cell" data-h="Ferramenta">Diff, se já configurada</div>
+        <div>Sem ferramenta configurada / linguagem fraca (Go, Swift, C++)</div><div class="cell" data-h="Manual"><span class="yes">✓</span> única opção sem mexer no repo</div><div class="cell" data-h="Ferramenta"><span class="no">✗</span> setup domina</div>
+        <div>Falhas de domínio que operador não expressa</div><div class="cell" data-h="Manual"><span class="yes">✓✓</span></div><div class="cell" data-h="Ferramenta"><span class="no">✗</span> ponto cego</div>
+        <div>Auditoria de largura, tendência de score, gate</div><div class="cell" data-h="Manual"><span class="no">✗</span> não escala, viés de seleção</div><div class="cell" data-h="Ferramenta"><span class="yes">✓</span> incremental/noturno</div>
+        <div>Provar que teste escrito por IA afirma algo</div><div class="cell" data-h="Manual"><span class="yes">✓</span> mirado e rápido</div><div class="cell" data-h="Ferramenta"><span class="yes">✓</span> módulo escopado</div>
+        <div>Classe legada/inchada, suíte lenta/flaky</div><div class="cell" data-h="Manual"><span class="yes">✓</span> poucos mutantes, poucos testes</div><div class="cell" data-h="Ferramenta"><span class="warn">⚠</span> platô Atlassian, timeouts</div>
+      </div>
+      <p class="small" style="margin-top:10px">Matriz: <span class="badge i">inferência</span> fundamentada nos custos das seções 02–03 e 06.</p>
+    </div>
+  </div>
+</section>
+
+<!-- DOMINIO -->
+<section id="dominio">
+  <div class="sec-head"><span class="sec-num">05</span><h2>Catálogo de mutantes fintech — o IP central da skill</h2></div>
+  <p class="sec-sub">Cada mutante é uma claim falsificável; pareie com o teste-testemunha que deveria matá-lo. Um mutante por claim, sempre com um controle, aplicado em worktree/cópia, nunca deixando mutante na árvore. Sobrevivente vira teste novo, equivalente/risco aceito documentado, ou cheiro de design (código morto, costura intestável) — nunca ignorado em silêncio. <span class="badge i">inferência — nenhuma skill amostrada tem isto</span></p>
+  <div class="filters" id="domain-filters" role="group" aria-label="Categorias de mutantes"></div>
+  <ul class="mutant-list" id="mutant-list"></ul>
+  <div class="witness" id="witness"></div>
+</section>
+
+<!-- FERRAMENTAS -->
+<section id="ferramentas">
+  <div class="sec-head"><span class="sec-num">06</span><h2>Ferramentas por linguagem (dez 2026)</h2><p style="border-left:4px solid #2ea043;padding:10px 14px;background:rgba(46,160,67,.08)"><strong>Suporte hoje:</strong> adaptadores testados e verificados em CI para <strong>PIT (Java)</strong> e <strong>StrykerJS (JavaScript/TypeScript)</strong>. As demais ferramentas abaixo são o mapa do ecossistema levantado na pesquisa — o método da skill se aplica a elas, inclusive mutação manual, mas ainda não há adaptador testado para cada uma.</p></div>
+  <p class="sec-sub">Todas ativamente mantidas, salvo nota; todas lançaram em 2025–2026. Go continua o elo fraco (0.x, limites em módulos grandes). O JSON do <code>mutation-testing-report-schema</code> do Stryker é o formato de relatório cross-tool de fato — emitido por StrykerJS/.NET/4s, Mull e PIT via plugin; status Killed/Survived/NoCoverage/Timeout/RuntimeError/CompileError/Ignored; score = detectados/válidos. É padrão de fato, não formal, e embute o código-fonte inteiro (implicação de privacidade/tamanho em comentário de PR). Versões são as mais recentes encontradas em fontes de índice — fixe e reconfira ao construir.</p>
+  <div class="filters" id="tool-filters" role="group" aria-label="Filtrar ferramentas">
+    <button data-f="all" aria-pressed="true">Todas</button>
+    <button data-f="diff" aria-pressed="false">Diff real (PR)</button>
+    <button data-f="cache" aria-pressed="false">“Incremental” = cache</button>
+    <button data-f="external" aria-pressed="false">Execução externa viável</button>
+    <button data-f="attention" aria-pressed="false">Exige atenção</button>
+  </div>
+  <div class="tool-grid" id="tool-grid"></div>
+  <div class="callout coral">
+    <p><b>A armadilha do “incremental”:</b> reuso de cache de resultado (StrykerJS <code>--incremental</code>, histórico do PIT, cache por função do mutmut, cache do Mull) <b>não é</b> escopo de diff (cargo <code>--in-diff</code>, Infection <code>--git-diff-lines</code>, Stryker.NET <code>--since</code>). Cache pode carregar veredito velho em silêncio quando dependência/ambiente/snapshot muda — e pode reportar score do pacote inteiro para uma rodada de diff. A skill tem que <b>recalcular o score só do diff a partir do JSON</b> (filtrar mutantes dentro dos ranges alterados; detectado = Killed+Timeout, não-detectado = Survived+NoCoverage). <span class="src"><a href="https://stryker-mutator.io/docs/stryker-js/incremental/">stryker-mutator.io</a> · <a href="https://reapr.dev/guides/stryker-incremental-score">reapr.dev</a></span></p>
+  </div>
+</section>
+
+<!-- PRATICAS -->
+<section id="praticas">
+  <div class="sec-head"><span class="sec-num">07</span><h2>Boas práticas que diferenciam</h2></div>
+  <div class="flow">
+    <div class="flow-step"><span class="n">PASSO 1</span><h3>Preflight</h3><p>Baseline verde, determinística, razoavelmente rápida. Mutação sobre suíte vermelha/flaky não significa nada.</p></div>
+    <div class="flow-step"><span class="n">PASSO 2</span><h3>Escopo + orçamento</h3><p>PR = só linhas/arquivos alterados + teto. Estimar mutantes × tempo do teste relevante <em>antes</em>; recusar/perguntar se estourar.</p></div>
+    <div class="flow-step"><span class="n">PASSO 3</span><h3>Filtro mecânico</h3><p>Idêntico, só-comentário, duplicado, não compila: fora antes de gastar execução ou atenção.</p></div>
+    <div class="flow-step"><span class="n">PASSO 4</span><h3>Triagem ranqueada</h3><p>Top 7–15 sobreviventes por risco, cada um com história da falha em linguagem de domínio e esboço da testemunha.</p></div>
+    <div class="flow-step"><span class="n">PASSO 5</span><h3>Prova vermelho/verde</h3><p>Testemunha falha no mutante, passa no original. Sem prova, sem kill.</p></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Limiar sem gaming <span class="badge i">inferência</span></h3><p>Não existe % universal: a Atlassian usou 80% como alvo <em>de projeto</em> e ainda bateu em platô de design; os defaults do Stryker (high 80 / low 60) são faixas de cor, não verdade. Use: <b>catraca</b> (sem regressão no código alterado), alvos por tier (Tier A dinheiro/auth/máquina de estados alto; cola/gerado excluído), orçamento de supressão com motivo escrito + expiração, e reporte <b>sobreviventes por risco</b>, não só score. Sinais de Goodhart: teste sem assertion, tautologia, baixar limiar, excluir arquivo difícil, apagar caminho do sobrevivente.</p></div>
+    <div class="card"><h3>Triagem de sobrevivente <span class="badge i">inferência</span></h3><p>Classifique cada um: caso de fronteira faltando / resultado ou efeito colateral não afirmado / sem cobertura / equivalente / código morto / costura intestável / risco aceito. Ranqueie por criticidade de domínio × proximidade da mudança × letalidade do operador. Cada item ganha: diff do mutante, história da falha em linguagem simples, esboço do teste-testemunha e <b>em que nível da pirâmide a testemunha mora</b>.</p></div>
+    <div class="card"><h3>Cobertura ≠ mutação <span class="badge v">verificado</span></h3><p>Cobertura = executou; mutação = restringiu. O exemplo do MUTGEN: 100% de cobertura, 4% de mutation score. O agente da Microsoft gerou um pouco <em>menos</em> testes com cobertura igual e confiabilidade maior. A skill nunca apresenta ganho de cobertura como evidência de mutação.</p></div>
+    <div class="card"><h3>Custo, flaky e saída padronizada</h3><p>Alavancas de CI: escopo, seleção de teste por mutante, paralelismo/sharding, cache com regra de invalidação, timeout por mutante, arquivos incrementais separados para rodada escopada vs. completa (para caches não se envenenarem). Flaky em quarentena fora do veredito; Timeout é “detectado, mas sinalizado”, não kill limpo; re-rode kill suspeito uma vez. Saída: JSON do report-schema quando possível + resumo normalizado pequeno (ferramenta+versão, escopo, base do diff, contagens por status, score do diff, top sobreviventes, equivalentes, supressões, runtime, custo) em Markdown para PR e JSON para máquina — sem o código-fonte embutido em nada público.</p></div>
+  </div>
+  <div class="callout green">
+    <p><b>Não instalar no repo-alvo</b> <span class="badge i">inferência a partir da documentação</span>: detecte config existente e use-a; senão, ferramenta externa fixada em versão + config temporária + cache/relatório fora do repo + <b>zero diff no repo</b> exceto testes que a usuária aprovar. Sempre imprima versão exata e comando, para reprodutibilidade. Viabilidade por ferramenta está nos cards da seção 06 — do cargo-mutants (“sim, o melhor”) ao Mull (“difícil: use modo manual”).</p>
+  </div>
+</section>
+
+<!-- GAP -->
+<section id="gap">
+  <div class="sec-head"><span class="sec-num">08</span><h2>O que já existe — e o buraco exato</h2></div>
+  <p class="sec-sub">O formato: pasta + <code>SKILL.md</code> (frontmatter YAML com <code>name</code>/<code>description</code>; opcionais <code>license</code>/<code>compatibility</code>/<code>metadata</code>/<code>allowed-tools</code>), com <code>scripts/</code>, <code>references/</code>, <code>assets/</code> e divulgação progressiva. Criado pela Anthropic (out 2025), padrão aberto em dez 2025 em agentskills.io; vitrine listava <b>46 clientes</b> em nov 2026 — Claude, Copilot/VS Code, Cursor, Codex, Gemini CLI, Kiro entre eles. Kiro lê <code>.kiro/skills/</code> (e <code>.agents/skills/</code> no CLI novo); Claude Code, <code>.claude/skills/</code>; Copilot, <code>.github/skills/</code> + <code>.agents/skills/</code> + <code>.claude/skills/</code>. <span class="src"><a href="https://agentscamp.com/guides/skills/agent-skills-open-standard">agentscamp.com</a> · <a href="https://www.iconikai.com/blog/kiro-skills">iconikai.com</a></span></p>
+  <div class="grid2">
+    <div class="card"><h3>O que as skills públicas fazem hoje <span class="badge v">amostragem dez 2026</span></h3>
+      <ul class="tight">
+        <li>Receitas genéricas multi-ferramenta: setup de Stryker+mutmut+PIT (+cargo), faixas de score, triagem de sobrevivente. Algumas incluem script que lista sobreviventes (JSON do Stryker / XML do PIT) — o padrão genérico mais forte encontrado. <span class="src"><a href="https://github.com/jspiro/skills/blob/HEAD/skills/mutation-testing/SKILL.md">github.com/jspiro/skills</a> · <a href="https://codexskills.dev/skills/testing/mutation-testing/">codexskills.dev</a> · <a href="https://opencodeskills.dev/skills/testing/mutation-testing/">opencodeskills.dev</a></span></li>
+        <li>Modo duplo mental+ferramenta com regra de nunca instalar — o mais perto das suas restrições.</li>
+        <li>Skills por ferramenta/linguagem: Mull, muter/Swift (só consultivo, nunca gate), só-Stryker, só-mutmut.</li>
+        <li><b>Trail of Bits <code>genotoxic</code> (2026)</b> é a mais diferenciada: triagem guiada por grafo (call graph Trailmark + mutação + necessist), sobreviventes separados em falso positivo / teste faltando / alvo de fuzzing. Fraqueza para o seu caso: orientação a segurança/fuzzing, pré-requisitos pesados, instala frameworks quando faltam. <span class="src"><a href="https://trailofbits.com/skills/genotoxic/">trailofbits.com</a></span></li>
+        <li>Riscos de qualidade na selva: versão fixada velha, estatística sem fonte (“mutantes podados por IA reduzem ruído 30%”, “1.200 mutantes/min”), tabela de faixa de score vendida como padrão, instrução de instalar no repo. <span class="badge i">inferência</span> Disciplina de correção/versionamento já é diferenciação.</li>
+      </ul>
+    </div>
+    <div class="card"><h3>O gap: nenhuma das skills amostradas combina <span class="badge i">inferência</span></h3>
+      <ul class="tight">
+        <li><b>(a)</b> mutantes de domínio fintech/distribuído;</li>
+        <li><b>(b)</b> mutação manual aplicada por claim, com mutante-controle;</li>
+        <li><b>(c)</b> score verdadeiro do diff + consciência da semântica de cache;</li>
+        <li><b>(d)</b> classificador de equivalentes com pré-filtro mecânico;</li>
+        <li><b>(e)</b> loop de kill verificado com anti-gaming (nunca editar produção para matar, nunca enfraquecer assertion);</li>
+        <li><b>(f)</b> execução externa fixada, sem poluir o repo;</li>
+        <li><b>(g)</b> posicionamento da testemunha ciente da pirâmide (unit × contrato × integração × e2e).</li>
+      </ul>
+      <p>Essa combinação <em>é</em> a tese operacionalizada — e é exatamente o que uma skill genérica de “rode o Stryker” não entrega.</p>
+    </div>
+  </div>
+  <div class="callout amber"><p><b>Uma skill genérica ou uma por linguagem?</b> Uma só: núcleo genérico + adaptadores <code>references/&lt;linguagem&gt;.md</code> carregados sob demanda. O workflow/triagem/domínio é independente de linguagem; adaptador é quase só delta de comando/config/caminho de relatório. Skills separadas fragmentam descoberta, duplicam o núcleo e derivam. Só separe se um adaptador ganhar workflow próprio (ex.: cirurgia de build do Mull/C++) — aí vira skill companheira, mesmo contrato de relatório. Evite frontmatter de extensão de cliente (<code>context: fork</code>, <code>model</code>, hooks) no núcleo; mantenha o <code>SKILL.md</code> abaixo de 500 linhas / ~5k tokens. <span class="badge i">recomendação</span></p></div>
+</section>
+
+<!-- ARQUITETURA -->
+<section id="arquitetura">
+  <div class="sec-head"><span class="sec-num">09</span><h2>Arquitetura recomendada</h2></div>
+  <div class="arch">
+    <div>
+      <pre class="tree" id="tree">mutation-testing/
+  SKILL.md                  # workflow, modos, guardrails (&lt;500 linhas)
+  references/
+    domain-mutants-fintech.md
+    triage-and-equivalents.md
+    adapters/{jvm-pit,js-ts-stryker,dotnet-stryker,
+              python-mutmut,rust-cargo,php-infection,
+              go-gremlins,cpp-mull}.md
+    report-contract.md
+  scripts/
+    normalise-report.*      # JSON/XML da ferramenta -&gt; schema + resumo
+    diff-score.*            # filtra p/ ranges alterados, recalcula
+    rank-survivors.*        # ranking determinístico p/ o LLM
+  assets/pr-comment-template.md</pre>
+      <button class="copy-btn" id="copy-tree">Copiar estrutura</button>
+      <span class="small" id="copy-feedback" role="status"></span>
+      <p class="small" style="margin-top:12px">Instale a mesma pasta em <code>.kiro/skills/</code>, <code>.claude/skills/</code> ou <code>.github/skills/</code> conforme o cliente — documente os três lugares e pronto: agnóstica a IA de verdade.</p>
+    </div>
+    <div class="modes">
+      <div class="mode"><code>review</code><p>Claim/manual, sem ferramenta. Um mutante por claim do PR + controle. Funciona hoje, em qualquer linguagem e cliente.</p></div>
+      <div class="mode"><code>diff</code><p>Ferramenta no escopo do PR, com score recalculado só do diff e teto de sobreviventes exibidos.</p></div>
+      <div class="mode"><code>module</code><p>Auditoria escopada de módulo (baseline noturno/semanal), nunca repo inteiro por PR.</p></div>
+      <div class="mode"><code>kill</code><p>Loop verificado de escrita de teste: sobrevivente → testemunha → prova vermelho no mutante / verde no original.</p></div>
+      <div class="mode"><code>concern</code><p>ACH-lite, por último: usuária declara a preocupação (“cobrança duplicada no retry”), skill gera poucos mutantes + testemunhas, atrás de orçamento e filtro.</p></div>
+      <p class="small">Todo modo: preflight (baseline verde, orçamento, escopo) → mutantes → filtro mecânico → triagem/ranking → testemunhas com prova → relatório normalizado. Código de produção é somente-leitura, exceto mutante manual aplicado em worktree com reversão garantida.</p>
+    </div>
+  </div>
+</section>
+
+<!-- RANKING -->
+<section id="ranking">
+  <div class="sec-head"><span class="sec-num">10</span><h2>Ideias de diferenciação, ranqueadas</h2></div>
+  <p class="sec-sub">Impacto e viabilidade são julgamento da pesquisa <span class="badge i">inferência</span> — as barras só traduzem “alto / médio-alto / médio”.</p>
+  <div class="rank" id="rank"></div>
+</section>
+
+<!-- RISCOS -->
+<section id="riscos">
+  <div class="sec-head"><span class="sec-num">11</span><h2>Riscos e anti-padrões</h2></div>
+  <div class="grid2">
+    <div class="card"><h3>Onde a IA tropeça <span class="badge r">verificado</span></h3>
+      <ul class="tight">
+        <li><b>Mutante/teste alucinado:</b> não compila, duplica, é equivalente, ou o teste passa no mutante / falha no original. Mitigação: checar compilação, dedupe, prova vermelho/verde por testemunha, teto de tentativas com feedback limitado.</li>
+        <li><b>Enfraquecer produção para matar mutante</b> (falha real da Atlassian): agente edita implementação, assertion sem sentido, import curinga, comentário ruidoso. Mitigação: regra dura — produção somente-leitura no loop de kill, auditoria do diff antes de apresentar, portão de aprovação humana.</li>
+        <li><b>Platô de design:</b> classe inchada trava em ~60% (Atlassian) — a skill deve recomendar refatoração/costura, não mais teste.</li>
+      </ul>
+    </div>
+    <div class="card"><h3>Onde o processo tropeça</h3>
+      <ul class="tight">
+        <li><b>Goodhart no score:</b> teste tautológico, exclusão, gaming de limiar, caçar 100% através de equivalentes.</li>
+        <li><b>Custo explodindo:</b> mutantes × tempo de suíte; tokens por mutante/teste; repo inteiro em PR.</li>
+        <li><b>Segurança de rodar código gerado:</b> mutante/teste é execução arbitrária; ferramenta roda a suíte centenas de vezes com código modificado. Worktree/sandbox, sem credencial/rede no ambiente de teste, versão fixada + checksum, nunca auto-instalar “latest” sem fixar, tirar código-fonte embutido antes de postar, tratar skill/script de terceiro como código não confiável.</li>
+        <li><b>Veredito mentiroso:</b> flaky/timeout disfarçado de kill/sobrevivente; cache velho; veredito mental vendido como medido; número de benchmark lavado (citar Wang et al. sem versão, ou estatística inventada de skill).</li>
+        <li><b>Violação de pirâmide:</b> mutar através de suíte e2e/integração (lento, flaky, poucos mutantes) ou mockar justamente o comportamento sob mutação — unit com mock é cego para falha de contrato/reconciliação.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ROADMAP -->
+<section id="roadmap">
+  <div class="sec-head"><span class="sec-num">12</span><h2>Construir primeiro, nesta ordem</h2></div>
+  <div class="steps" id="steps" role="group" aria-label="Etapas"></div>
+  <div class="step-panel" id="step-panel"></div>
+
+  <div class="callout amber" style="margin-top:22px">
+    <h3>O que a pesquisa não conseguiu verificar</h3>
+    <ul class="tight">
+      <li>Nenhuma publicação de mutation testing de software da Anthropic ou da NVIDIA encontrada (ausência em busca, não prova de ausência); detalhes do AVO da NVIDIA são só de fonte secundária.</li>
+      <li>Versões exatas de Stryker.NET/Stryker4s/gremlins e o status do plugin JSON do PIT repousam em fontes secundárias/de índice — reconfira nos registros antes de fixar.</li>
+      <li>Viabilidade de execução externa é baseada em documentação; nenhuma ferramenta foi instalada/rodada nesta pesquisa — detalhe de flag (resolução de plugin do StrykerJS, PIT sem editar pom, externalizar config do mutmut) precisa de um spike por stack.</li>
+      <li>A cifra 15%→89% de mutantes úteis do Google e o experimento de gate de 2026 são nível blog/secundário, não peer-reviewed.</li>
+      <li>A amostragem de skills públicas é ampla, mas não exaustiva; registros mudam todo dia e várias skills são pagas.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- FONTES -->
+<section id="fontes">
+  <div class="sec-head"><span class="sec-num">13</span><h2>Fontes</h2></div>
+  <p class="sec-sub">Pesquisa de 22 dez 2026 (America/Sao_Paulo): buscas em índice web + leitura primária das páginas da Meta, Microsoft, Stryker e Atlassian. Nenhuma ferramenta foi instalada ou rodada; afirmações de viabilidade são baseadas em documentação.</p>
+  <ul class="sources">
+    <li>Meta ACH — <a href="https://engineering.fb.com/2025/02/05/security/revolutionizing-software-testing-llm-powered-bug-catchers-meta-ach/">engineering.fb.com (5 fev 2025)</a>; <a href="https://arxiv.org/abs/2501.12862">arxiv.org/abs/2501.12862</a>; <a href="https://dl.acm.org/doi/10.1145/3696630.3728544">ACM FSE 2025</a>; <a href="https://engineering.fb.com/2025/09/30/security/llms-are-the-key-to-mutation-testing-and-better-compliance/">post 30 set 2025</a></li>
+    <li>Wang et al. — <a href="https://arxiv.org/abs/2406.09843v4">arxiv.org/abs/2406.09843v4</a>; <a href="https://arxiv.org/html/2406.09843v2">v2</a></li>
+    <li>LLMorpheus — <a href="https://export.arxiv.org/abs/2404.09952">export.arxiv.org/abs/2404.09952</a>; <a href="https://github.com/githubnext/llmorpheus">github.com/githubnext/llmorpheus</a></li>
+    <li>BugFarm — <a href="https://arxiv.org/abs/2310.02407v2">arxiv.org/abs/2310.02407v2</a></li>
+    <li>SMART — <a href="https://arxiv.org/abs/2603.24560">arxiv.org/abs/2603.24560</a></li>
+    <li>MuTAP — <a href="https://arxiv.org/abs/2308.16557">arxiv.org/abs/2308.16557</a> · MUTGEN — <a href="https://arxiv.org/abs/2506.02954">arxiv.org/abs/2506.02954</a></li>
+    <li>LLMutantKiller — <a href="https://faridehkhalili.com/papers/LLMutantKiller.pdf">faridehkhalili.com (PDF)</a> · AdverTest — <a href="https://arxiv.org/html/2602.08146">arxiv.org/html/2602.08146</a></li>
+    <li>Tian et al. (equivalentes) — <a href="https://arxiv.org/html/2408.01760v1">arxiv.org/html/2408.01760v1</a></li>
+    <li>Google Mutagenesis — <a href="https://arxiv.org/pdf/2102.11378">arxiv.org/pdf/2102.11378</a>; experimento 2026 — <a href="https://cloud.google.com/blog/topics/developers-practitioners/designing-better-loops-how-to-build-reliable-guardrails-for-multi-agent-coding">cloud.google.com</a></li>
+    <li>PRIMG — <a href="https://arxiv.org/html/2505.05584">arxiv.org/html/2505.05584</a></li>
+    <li>Atlassian — <a href="https://www.atlassian.com/blog/how-we-build/rovo-dev-cli-and-mutation-testing-to-write-better-tests">Rovo + PIT</a>; <a href="https://www.atlassian.com/blog/development/automating-mutation-coverage-with-ai">automating mutation coverage</a></li>
+    <li>Microsoft — <a href="https://devblogs.microsoft.com/dotnet/polyglot-unit-testing-agent/">devblogs.microsoft.com</a></li>
+    <li>mutahunter — <a href="https://github.com/codeintegrity-ai/mutahunter">github.com/codeintegrity-ai/mutahunter</a></li>
+    <li>NVIDIA (skill in-repo) — <a href="https://github.com/NVIDIA/TensorRT-Edge-LLM/blob/main/skills/edge-llm-cpp-test/SKILL.md">github.com/NVIDIA/TensorRT-Edge-LLM</a>; AVO (secundário) — <a href="https://news.neo-ai.one/en/article/2116">news.neo-ai.one</a></li>
+    <li>Manual — <a href="https://slekens.dev/en/blog/unit-testing-with-ai-03-checking-them/">slekens.dev</a>; <a href="https://synapt.dev/blog/where-the-mutants-came-from/">synapt.dev</a>; <a href="https://sokolinski.com/skille/en/s/mutation-testing-b447bd">sokolinski.com</a></li>
+    <li>Agent Skills — <a href="https://agentscamp.com/guides/skills/agent-skills-open-standard">agentscamp.com</a>; Kiro — <a href="https://www.iconikai.com/blog/kiro-skills">iconikai.com</a></li>
+    <li>Skills existentes — <a href="https://github.com/jspiro/skills/blob/HEAD/skills/mutation-testing/SKILL.md">github.com/jspiro/skills</a>; <a href="https://codexskills.dev/skills/testing/mutation-testing/">codexskills.dev</a>; <a href="https://opencodeskills.dev/skills/testing/mutation-testing/">opencodeskills.dev</a>; Trail of Bits — <a href="https://trailofbits.com/skills/genotoxic/">trailofbits.com/skills/genotoxic</a></li>
+    <li>Ferramentas — <a href="https://checkops.com/tools/pitest">checkops.com (PIT)</a>; <a href="https://stryker-mutator.io/docs/stryker-js/incremental/">stryker-mutator.io (incremental)</a>; <a href="https://stryker-mutator.io/blog/archive/">stryker-mutator.io/blog</a>; <a href="https://skillmd.com/skills/dinh-thanh-phat/mutation-testing-stryker">skillmd.com (StrykerJS)</a>; <a href="https://packagetrack.dev/pypi/mutmut">packagetrack.dev (mutmut)</a>; <a href="https://greenmain.dev/vs/mutmut">greenmain.dev</a>; <a href="https://lib.rs/crates/cargo-mutants">lib.rs (cargo-mutants)</a>; <a href="https://mutants.rs/print.html">mutants.rs</a>; <a href="https://packagetrack.dev/composer/infection/infection?page=1">packagetrack.dev (Infection)</a>; <a href="https://forger.typo3.com/index.php/change/98101">forger.typo3.com</a>; <a href="https://codeintelligently.com/blog/mutation-testing-tools">codeintelligently.com</a>; <a href="https://pkg.go.dev/github.com/jonbaldie/go-mutesting/v2">pkg.go.dev (go-mutesting)</a>; <a href="https://github.septe2n.workers.dev/mull-project/mull/blob/main/CHANGELOG.md">changelog do Mull</a></li>
+    <li>Score do diff — <a href="https://reapr.dev/guides/stryker-incremental-score">reapr.dev</a> · report-schema — <a href="https://github.com/obsidian-owl/specwright/blob/HEAD/.specwright/research/jit-mutation-testing-20260419.md">github.com/obsidian-owl/specwright</a>; <a href="https://angelo.kcvdh.com/07-reports/">angelo.kcvdh.com</a></li>
+  </ul>
+</section>
+
+</main>
+<footer><div class="wrap">
+  <p>Feito para o <b>distributed-qa-ai</b>: mutante bom é o que representa uma falha que você teme — e teste bom é o que fica vermelho quando ela acontece.</p>
+</div></footer>
+
+<script>
+// ---------- Lab interativo ----------
+var LAB = {
+  killed: {
+    code: '<span class="cm">// cobrança com idempotência</span>\n<span class="del">if (repo.exists(idempotencyKey)) {\n  return repo.result(idempotencyKey);\n}</span>\ncharge(card, amount);',
+    label: 'Morto ✓', cls: 'killed',
+    text: 'O teste de retry com a mesma chave fica vermelho: sem o check, a segunda chamada cobra de novo. É esse o trabalho de um teste-testemunha.'
+  },
+  survived: {
+    code: '<span class="cm">// cobrança com idempotência</span>\nif (repo.exists(<span class="del">merchantId + key</span> <span class="add">userId</span>)) {\n  return repo.result(idempotencyKey);\n}\ncharge(card, amount);',
+    label: 'Sobreviveu ✗', cls: 'survived',
+    text: 'Nenhum operador clássico inventa este mutante — e nenhum teste atual o mata: falta a testemunha em que dois merchants reusam a mesma chave (ou o mesmo usuário paga em dois merchants). Sobrevivente de domínio = gap real, ranqueado no topo.'
+  },
+  equiv: {
+    code: '<span class="cm">// cobrança com idempotência</span> <span class="add">// v2</span>\nif (repo.exists(idempotencyKey)) {\n  return repo.result(idempotencyKey);\n}\ncharge(card, amount);',
+    label: 'Equivalente ≈', cls: 'equiv',
+    text: 'Só o comentário mudou: nenhum teste pode matar este mutante. No ACH da Meta, 61% dos equivalentes diferiam só por comentário — por isso o pré-filtro mecânico vem antes de qualquer julgamento de LLM.'
+  }
+};
+var labCode = document.getElementById('lab-code');
+var labVerdict = document.getElementById('lab-verdict');
+document.querySelectorAll('[data-mutant]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    document.querySelectorAll('[data-mutant]').forEach(function(b){ b.setAttribute('aria-pressed','false'); });
+    btn.setAttribute('aria-pressed','true');
+    var m = LAB[btn.getAttribute('data-mutant')];
+    labCode.innerHTML = m.code;
+    labVerdict.className = 'lab-verdict ' + m.cls;
+    labVerdict.innerHTML = '<b>' + m.label + '</b><span>' + m.text + '</span>';
+  });
+});
+
+// ---------- Catálogo de domínio ----------
+var DOMAIN = [
+  { id:'money', label:'Dinheiro', witness:'Testemunha típica: unit test com valores que expõem arredondamento/escala (ex.: taxa sobre valor ímpar, reembolso parcial) afirmando o valor exato postado no ledger — não só “não lançou exceção”.',
+    mutants:['Inverter o modo de arredondamento (HALF_EVEN → HALF_UP)','Trocar escala/moeda do valor','Aplicar a taxa antes/depois do desconto (trocar a ordem)','Postar `amount` em vez de `amount - fee` no ledger','Inverter o sinal em reembolso/chargeback','Confundir unidade menor/maior (×100)'] },
+  { id:'idem', label:'Idempotência', witness:'Testemunha típica: repetir a chamada com a mesma chave (e com payload diferente, e após o TTL) afirmando um único efeito colateral e a mesma resposta.',
+    mutants:['Remover a checagem da chave de idempotência','Escopar a chave por usuário em vez de merchant+operação','Gravar o resultado depois do efeito colateral, não antes/com ele','Devolver resposta em cache para payload com hash diferente','Fronteira de expiração do TTL da chave'] },
+  { id:'retry', label:'Retries / timeouts', witness:'Testemunha típica: integração com relógio/falha controlados — timeout após cobrança confirma por consulta de status, nunca cobra de novo; 4xx não repete.',
+    mutants:['Repetir POST não-idempotente','Repetir em erro 4xx','Off-by-one no máximo de tentativas','Backoff sem jitter/teto','Tratar timeout como falha → cobrança duplicada em vez de consultar status','Circuit breaker half-open admitindo todo o tráfego'] },
+  { id:'state', label:'Máquina de estados', witness:'Testemunha típica: unit/contrato sobre transições — estado terminal é imutável, webhook fora de ordem não regride estado, versão otimista é conferida.',
+    mutants:['Permitir SETTLED → PENDING','Pular a checagem de AUTHORIZED','Estado terminal mutável','Webhook fora de ordem sobrescrevendo estado mais novo','Remover a checagem de versão / lock otimista'] },
+  { id:'recon', label:'Reconciliação / ledger', witness:'Testemunha típica: integração de reconciliação com arquivo/extrato de fronteira — duplicado rejeitado, parcial não soma como total, corte no fuso certo.',
+    mutants:['Trocar `>=` por `>` na checagem de saldo','Aceitar lançamento de partida dobrada com uma perna só','Aceitar referência externa duplicada','Deslocar o corte (cutoff) de fuso horário','Somar liquidação parcial como se fosse total'] },
+  { id:'conc', label:'Concorrência / ordem', witness:'Testemunha típica: teste de concorrência/contrato de evento — mesmo evento entregue duas vezes tem um efeito só; compensação da saga roda, na ordem.',
+    mutants:['Check-then-act sem lock','Violar read-your-writes','Handler de evento sem dedupe por id do evento','Pular ou reordenar a compensação da saga'] },
+  { id:'bound', label:'Fronteira / validação', witness:'Testemunha típica: unit test parametrizado exatamente no limite (igual, um abaixo, um acima), zero/negativo e moeda divergente.',
+    mutants:['Limite exato: `== limite` rejeitado/aceito (inverter)','Aceitar valor zero ou negativo','Aceitar moeda divergente','Fronteira de token/cartão expirado'] }
+];
+var df = document.getElementById('domain-filters');
+var ml = document.getElementById('mutant-list');
+var wit = document.getElementById('witness');
+DOMAIN.forEach(function(cat, i){
+  var b = document.createElement('button');
+  b.textContent = cat.label;
+  b.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
+  b.addEventListener('click', function(){
+    df.querySelectorAll('button').forEach(function(x){ x.setAttribute('aria-pressed','false'); });
+    b.setAttribute('aria-pressed','true');
+    renderDomain(cat);
+  });
+  df.appendChild(b);
+});
+function renderDomain(cat){
+  ml.innerHTML = cat.mutants.map(function(m){ return '<li>' + m + '</li>'; }).join('');
+  wit.innerHTML = '<b>Como matar:</b> ' + cat.witness;
+}
+renderDomain(DOMAIN[0]);
+
+// ---------- Ferramentas ----------
+var TOOLS = [
+  { name:'PIT / Pitest', lang:'JVM', tags:['cache','attention'], note:'Dominante no JVM; 1.30.2 (5 nov 2026), correções p/ Java 25. Mutação em bytecode, seleção de teste por cobertura. Relatórios XML/CSV/HTML nativos; JSON via plugin pitest-mutation-testing-elements. JUnit 5 via plugin separado.',
+    diff:'Histórico incremental (experimental; premissa não provada) + scmMutationCoverage p/ arquivos alterados; Arcmutate comercial adiciona análise de PR',
+    external:'Parcial: invocar plugin Maven por coordenadas sem editar o pom e passar -D; wiring de JUnit5/targetClasses muitas vezes exige config; Gradle é mais difícil',
+    src:'https://checkops.com/tools/pitest', srcLabel:'checkops.com' },
+  { name:'StrykerJS', lang:'JS/TS', tags:['cache','attention'], note:'Dominante; 10.x (ago–nov 2026), Node ≥22 na v10. Análise de cobertura por teste, hot reload, limites de hit. JSON (report-schema), HTML, dashboard; limiares high/low/break.',
+    diff:'--incremental desde 6.2 reusa resultados (ex.: 3.731/3.965 reusados) e --mutate arquivo:5-7 mira ranges — mas NÃO é modo git-diff: incremental + --mutate ainda reporta score do pacote inteiro',
+    external:'Parcial: npx -p @stryker-mutator/core@X + config externa, mas plugins de runner/checker resolvem do projeto; a matriz de versões (Vitest/Jest) é o atrito',
+    src:'https://stryker-mutator.io/docs/stryker-js/incremental/', srcLabel:'stryker-mutator.io' },
+  { name:'Stryker.NET', lang:'C#', tags:['diff','external'], note:'Maduro; 4.16.0 (jul 2026), runner MTP em mar 2026. Mutation switching + cobertura; JSON (report-schema) e HTML; gate --break-at.',
+    diff:'--since:<committish> é escopo de diff de verdade; --with-baseline reusa (não há flag --incremental)',
+    external:'Sim: dotnet tool install --tool-path <fora> com versão fixada',
+    src:'https://stryker-mutator.io/blog/archive/', srcLabel:'stryker-mutator.io/blog' },
+  { name:'Stryker4s', lang:'Scala', tags:['attention'], note:'Chegou à 1.0 em 15 jul 2026. Via sbt; JSON (report-schema). Confira o suporte atual a diff antes de prometer escopo de PR.',
+    diff:'Via sbt — verificar suporte a diff na versão fixada',
+    external:'Não avaliado em detalhe nesta pesquisa',
+    src:'https://stryker-mutator.io/blog/archive/', srcLabel:'stryker-mutator.io/blog' },
+  { name:'mutmut', lang:'Python', tags:['cache','attention'], note:'O padrão; 3.10.0 (2 dez 2026), cadência ~2 meses, Windows nativo via spawn na 3.9. Seleção por cobertura por teste, paralelismo fork/spawn, filtro por type-check. Config em [tool.mutmut]; estado em mutants/ (nova opção mutants_dir).',
+    diff:'Cache por função: retesta só mutantes em funções alteradas; resumível; mutate_only_covered_lines. Sem modo PR-diff de verdade no README (comparação de dez 2026)',
+    external:'Quase: uvx --from mutmut==X efêmero, mas precisa rodar no ambiente do projeto (pytest/deps); config normalmente no pyproject.toml',
+    src:'https://packagetrack.dev/pypi/mutmut', srcLabel:'packagetrack.dev' },
+  { name:'cargo-mutants', lang:'Rust', tags:['diff','external'], note:'Docs/CI exemplares; 27.1.0 (2 jun 2026). Build em cópia scratch, paralelismo, timeouts, nextest. Saída mutants.out/ em JSON + buckets txt + diff/log por mutante + anotações do GitHub.',
+    diff:'--in-diff aceita um git diff direto (o melhor da classe); --shard k/n p/ paralelizar',
+    external:'Sim, o melhor: binário standalone, --output fora do repo, --no-config, trabalha em cópia scratch',
+    src:'https://lib.rs/crates/cargo-mutants', srcLabel:'lib.rs' },
+  { name:'Infection', lang:'PHP', tags:['diff','external'], note:'Muito ativo; 0.35.16 (13 dez 2026), ~quinzenal. Guiado por cobertura (PCOV/Xdebug), threads, “PHPStan killer”. MSI + Covered MSI; loggers JSON/GitLab/GitHub; gates --min-msi/--min-covered-msi (precisa fetch-depth: 0).',
+    diff:'--git-diff-lines --git-diff-base=origin/main; --filter por caminho; seleção por símbolo desde 0.35.12',
+    external:'Sim: PHAR baixado + SHA-256 fixado, sem dependência no Composer; precisa driver de cobertura + config (gerável temporária)',
+    src:'https://packagetrack.dev/composer/infection/infection?page=1', srcLabel:'packagetrack.dev' },
+  { name:'gremlins', lang:'Go', tags:['external','attention'], note:'Melhor opção em Go, mas 0.x (0.6.0, dez 2025): módulos pequenos/médios; módulo grande pode levar horas. JSON/stdout, limiares. Fixe a versão; gate só consultivo.',
+    diff:'Filtro por cobertura; nenhum modo diff maduro encontrado',
+    external:'Sim: go install …@vX para GOBIN externo (flags de 0.x mudam)',
+    src:'https://codeintelligently.com/blog/mutation-testing-tools', srcLabel:'codeintelligently.com' },
+  { name:'go-mutesting', lang:'Go', tags:['attention'], note:'Repo original (zimmski) parado; fork da Avito inativo no fim de 2025; sucessores (mutago etc.) emergindo. Evite para adoção nova.',
+    diff:'—', external:'—',
+    src:'https://pkg.go.dev/github.com/jonbaldie/go-mutesting/v2', srcLabel:'pkg.go.dev' },
+  { name:'Mull', lang:'C/C++', tags:['cache','attention'], note:'Ativo; 0.39.2 (14 dez 2026): cache de resultado na 0.39, filtro mutationRanges na 0.38. Mutantes condicionais em LLVM IR, sem recompilar por mutante. JSON (report-schema), SQLite, HTML.',
+    diff:'Cache/continuidade + filtro por range (novo)',
+    external:'Difícil: pacote de sistema + flags de plugin do compilador no build; pacote mull-NN precisa casar com o Clang (trava de versão LLVM) → prefira modo manual',
+    src:'https://github.septe2n.workers.dev/mull-project/mull/blob/main/CHANGELOG.md', srcLabel:'changelog do Mull' },
+  { name:'Outros', lang:'nicho', tags:['attention'], note:'cosmic-ray (Python, ativo em 2026), mutant (Ruby, comercial p/ código fechado), muter (Swift, frágil a toolchain), dextool (C/C++). Adaptador só sob demanda.',
+    diff:'Varia', external:'Varia',
+    src:'https://codeintelligently.com/blog/mutation-testing-tools', srcLabel:'codeintelligently.com' }
+];
+var TAG_LABEL = { diff:'diff real', cache:'incremental = cache', external:'externo viável', attention:'atenção' };
+var tg = document.getElementById('tool-grid');
+function renderTools(f){
+  tg.innerHTML = TOOLS.filter(function(t){ return f === 'all' || t.tags.indexOf(f) >= 0; }).map(function(t){
+    var tags = t.tags.map(function(tag){
+      var cls = tag === 'diff' || tag === 'external' ? 'v' : (tag === 'cache' ? 'b' : 'i');
+      return '<span class="badge ' + cls + '">' + TAG_LABEL[tag] + '</span>';
+    }).join(' ');
+    return '<article class="tool"><h3>' + t.name + ' <span class="lang">' + t.lang + '</span></h3>' +
+      '<div class="tagrow">' + tags + '</div><p>' + t.note + '</p>' +
+      '<div class="meta"><span><b>Diff/incremental:</b> ' + t.diff + '</span>' +
+      '<span><b>Sem instalar no repo:</b> ' + t.external + '</span>' +
+      '<span class="src">fonte: <a href="' + t.src + '">' + t.srcLabel + '</a></span></div></article>';
+  }).join('');
+}
+renderTools('all');
+document.querySelectorAll('#tool-filters button').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    document.querySelectorAll('#tool-filters button').forEach(function(b){ b.setAttribute('aria-pressed','false'); });
+    btn.setAttribute('aria-pressed','true');
+    renderTools(btn.getAttribute('data-f'));
+  });
+});
+
+// ---------- Ranking ----------
+var RANK = [
+  ['Pacote de mutantes de domínio fintech','Dinheiro/idempotência/retry/estado/reconciliação (seção 05), aplicado manual ou via LLM com verificação mecânica. O diferencial de manchete: nenhuma skill amostrada tem.','Alto','Alta'],
+  ['Loop de kill verificado com anti-gaming','Sobrevivente → testemunha → re-rodar mutante → provar vermelho no mutante / verde no original; proibir editar produção, enfraquecer assertion e tautologia. Atlassian/Microsoft validam a demanda; os guardrails são o delta.','Alto','Alta'],
+  ['Runner diff-true + relatório normalizado','Escopo no diff do PR, score recalculado, JSON report-schema + Markdown de PR, top-N sobreviventes por risco. Conserta a armadilha do score incremental que ninguém mais trata.','Alto','Média'],
+  ['Explicador/triagem de sobrevivente','História da falha em linguagem de domínio, classificação, esboço da testemunha, nível da pirâmide. LLM é bom analisando relatório (Atlassian) — estruture isso.','Alto','Alta'],
+  ['Classificador de equivalentes','Pré-filtro mecânico → motivo+confiança do LLM → fila de adjudicação humana. Evidência Meta/Tian; nunca apagar automaticamente.','Médio-alto','Média'],
+  ['Review por claim com mutante-controle','Barato, sem ferramenta, amigável ao revisor (seção 04).','Médio-alto','Alta'],
+  ['Execução externa fixada','Sem poluir o repo, cache fora, versão impressa. Feature de confiança/adoção em repo de cliente.','Médio','Média'],
+  ['Geração por preocupação (ACH-lite)','Usuária declara a preocupação (“cobrança duplicada no retry”), skill gera poucos mutantes + testemunhas. Precisa filtro/orçamento rígidos; depois dos itens 1–4.','Alto','Média'],
+  ['Aprendizado por feedback','Registrar vereditos aceitar/rejeitar/equivalente e ajustar ranking/escolha de operador (Google-lite). Arquivo local, seguro p/ privacidade; compõe com o tempo.','Médio','Média'],
+  ['Conselheiro de pirâmide','Para cada sobrevivente, o nível de testemunha mais barato + estimativa de custo; recusar mutação e2e exceto por claim. Expressão direta da tese.','Médio','Alta']
+];
+var WIDTH = { 'Alto':100, 'Médio-alto':75, 'Médio':55, 'Alta':100, 'Média':60 };
+document.getElementById('rank').innerHTML = RANK.map(function(r, i){
+  return '<div class="rank-row' + (i < 3 ? ' top3' : '') + '"><div class="pos">' + (i + 1) + '</div>' +
+    '<div><h3>' + r[0] + '</h3><p>' + r[1] + '</p></div>' +
+    '<div class="meters">' +
+    '<span class="meter">impacto<span class="bar-track"><span class="bar-fill" style="display:block;width:' + WIDTH[r[2]] + '%"></span></span></span>' +
+    '<span class="meter">viável<span class="bar-track"><span class="bar-fill blue" style="display:block;width:' + WIDTH[r[3]] + '%"></span></span></span>' +
+    '<span>' + r[2] + ' · ' + r[3] + '</span></div></div>';
+}).join('');
+
+// ---------- Roadmap ----------
+var STEPS = [
+  ['Etapa 1 · zero dependência','Núcleo + manual + catálogo fintech','SKILL.md central + modo review/claim + catálogo de mutantes de domínio. Funciona em todo cliente e linguagem hoje, sem instalar nada — já é o diferencial de manchete.'],
+  ['Etapa 2 · suas stacks primeiro','Dois adaptadores + scripts de relatório','Adaptadores das stacks primárias do projeto + normalizador de relatório e calculador de score do diff, com fixtures. É onde a armadilha do “incremental” morre.'],
+  ['Etapa 3 · o loop','Kill verificado + template de PR','Loop de escrita de teste com guardrails anti-gaming e prova vermelho/verde + template de comentário de PR ranqueado por risco.'],
+  ['Etapa 4 · precisão','Classificador de equivalentes + feedback','Pré-filtro mecânico, classificação com motivo/confiança, fila humana — e o arquivo de feedback aceitar/rejeitar que melhora o ranking.'],
+  ['Etapa 5 · expansão','Demais adaptadores; concern por último','Restante dos adaptadores por linguagem. Modo concern (ACH-lite) só no fim, atrás de orçamento e filtro — é o mais poderoso e o mais fácil de abusar.']
+];
+var stepsEl = document.getElementById('steps');
+var panel = document.getElementById('step-panel');
+STEPS.forEach(function(s, i){
+  var b = document.createElement('button');
+  b.textContent = i + 1;
+  b.setAttribute('aria-label', 'Etapa ' + (i + 1) + ': ' + s[1]);
+  b.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
+  b.addEventListener('click', function(){
+    stepsEl.querySelectorAll('button').forEach(function(x){ x.setAttribute('aria-pressed','false'); });
+    b.setAttribute('aria-pressed','true');
+    renderStep(i);
+  });
+  stepsEl.appendChild(b);
+});
+function renderStep(i){
+  var s = STEPS[i];
+  panel.innerHTML = '<div class="when">' + s[0] + '</div><h3 style="font-size:1.35rem;margin:6px 0 8px">' + s[1] + '</h3><p style="color:var(--muted);margin:0;max-width:46em">' + s[2] + '</p>';
+}
+renderStep(0);
+
+// ---------- Copiar estrutura ----------
+document.getElementById('copy-tree').addEventListener('click', function(){
+  var text = document.getElementById('tree').textContent;
+  var fb = document.getElementById('copy-feedback');
+  function done(){ fb.textContent = 'Copiado ✓'; setTimeout(function(){ fb.textContent = ''; }, 2500); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, function(){ fb.textContent = 'Não deu para copiar automaticamente.'; });
+  } else {
+    var ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch(e){ fb.textContent = 'Não deu para copiar automaticamente.'; }
+    document.body.removeChild(ta);
+  }
+});
+</script>
+<!-- pages-republish --><script>
+document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var t=b.getAttribute('data-copy');function done(){var o=b.textContent;b.textContent=b.getAttribute('data-copied');setTimeout(function(){b.textContent=o},1600)}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done).catch(done)}else{var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy')}catch(e){}ta.remove();done()}})});
+</script>
+</body>
+</html>

@@ -1,0 +1,929 @@
+#!/usr/bin/env python3
+"""External mutation runner: copy, preflight, mutate, normalise, audit.
+
+The target project is never modified. It is copied to a temporary
+directory (excluding .git, node_modules, target, build and reports),
+dependencies are installed in the copy for Stryker with the package
+manager discovered from package.json/lockfiles (never silently swapped;
+--skip-install to opt out), a preflight reference test run must pass
+there, the mutation tool runs in the copy with a pinned version, and
+the report is normalised into this skill's standard shape. A
+result.json audit trail is written to --out, outside the target
+repository.
+
+Tools:
+  pit      mvn org.pitest:pitest-maven:<version>:mutationCoverage,
+           optionally scoped with --target-classes/--target-tests;
+           a JUnit 5 plugin dependency is added to the copy's pom.xml
+           only when JUnit 5 is detected or --junit5 is passed
+  stryker  pinned StrykerJS in the copy, optionally scoped with
+           --mutate/--test-files and a named --test-runner whose
+           declared version is checked against a known-compatible
+           range before anything is installed
+  manual   one exact file replacement + witness command, then restore
+
+Manual mode applies a single replacement in the copy, runs the witness
+command (which must pass on the unmutated copy first), restores the
+file, verifies the restore by hash, and records the verdict:
+witness red = Killed, witness green = Survived.
+
+Examples:
+  run_mutation.py --project . --tool pit --out /tmp/mut-out \\
+      --target-classes "com.example.payment.ChargeService" \\
+      --target-tests "com.example.payment.ChargeServiceTest" --dry-run
+  run_mutation.py --project . --tool stryker --out /tmp/mut-out \
+      --test-runner vitest --mutate "src/payment.ts:9-27" \
+      --test-files "src/payment.test.ts" --dry-run
+  run_mutation.py --project . --tool manual --out /tmp/mut-out \\
+      --file src/pay.py --find "amount > balance" \\
+      --replace "amount >= balance" --claim "exact-balance charge" \\
+      --witness "python -m pytest -q tests/test_pay.py"
+
+Exit codes: 0 run completed (survivors are findings, not failures),
+2 preflight failed, 3 mutation/report error, 4 usage or apply error.
+Stdlib only.
+"""
+import argparse
+import hashlib
+import json
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+from xml.etree import ElementTree
+
+sys.path.insert(0, str(Path(__file__).parent))
+from diff_score import scope as diff_scope, score as diff_score  # noqa: E402
+from normalise_pit_report import normalise as normalise_pit  # noqa: E402
+
+EXCLUDED_DIRS = {".git", "node_modules", "target", "build", "reports",
+                 "__pycache__", ".gradle", ".stryker-tmp",
+                 ".claude", ".agents"}
+# Agent metadata can contain symlinked directories that some mutation
+# sandboxes cannot copy. It is never needed to run the target tests.
+DEFAULT_STRYKER_IGNORE_PATTERNS = (".claude", ".agents")
+# Pinned defaults; override with --version. Verify current releases
+# before relying on these numbers.
+DEFAULT_VERSIONS = {"pit": "1.17.4", "stryker": "10.1.1"}
+DEFAULT_PREFLIGHT = {"pit": "mvn -q test", "stryker": "npm test"}
+# JS package-manager discovery: lockfile -> manager. A declared
+# packageManager that disagrees with the lockfile, names an unknown
+# manager, or is not installed stops the run; it is never swapped
+# silently. --package-manager is the explicit, audited override.
+LOCKFILE_MANAGERS = {
+    "package-lock.json": "npm",
+    "pnpm-lock.yaml": "pnpm",
+    "yarn.lock": "yarn",
+    "bun.lockb": "bun",
+    "bun.lock": "bun",
+}
+KNOWN_MANAGERS = {"npm", "pnpm", "yarn", "bun"}
+# Known-compatible test-runner ranges for the pinned StrykerJS runner
+# plugins, as (min_inclusive, max_exclusive). Deliberately conservative:
+# a declared peer range can still break on internal APIs, so versions
+# outside the table stop the run unless explicitly overridden with
+# --allow-incompatible-test-runner. Verify before widening.
+TEST_RUNNER_COMPAT = {
+    "vitest": ("2.0.0", "5.0.0"),
+    "jest": ("24.0.0", "31.0.0"),
+    "mocha": ("7.2.0", "12.0.0"),
+}
+# PIT JUnit 5 plugin releases require a minimum PIT version; pick the
+# newest plugin the pinned PIT can load. Override with
+# --junit5-plugin-version.
+JUNIT5_PLUGIN_BY_PIT = (("1.19.4", "1.2.3"), ("1.15.2", "1.2.2"),
+                        ("1.14.0", "1.2.0"))
+STRYKER_STATUSES = {"Killed", "Survived", "NoCoverage", "Timeout",
+                    "RuntimeError", "CompileError", "Ignored"}
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def copy_project(project, dest):
+    """Copy project to dest, excluding build/VCS/report directories."""
+    def ignore(_dir, names):
+        return [n for n in names if n in EXCLUDED_DIRS]
+    shutil.copytree(project, dest, ignore=ignore)
+    return Path(dest)
+
+
+def run_command(command, cwd, timeout=None):
+    started = time.monotonic()
+    try:
+        proc = subprocess.run(command, shell=True, cwd=cwd, timeout=timeout,
+                              capture_output=True, text=True)
+        code, out = proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+    except subprocess.TimeoutExpired as exc:
+        code, out = None, f"timeout after {timeout}s: {exc}"
+    return {
+        "command": command,
+        "exit_code": code,
+        "passed": code == 0,
+        "duration_s": round(time.monotonic() - started, 3),
+        "output_tail": out[-2000:],
+    }
+
+
+def _version_tuple(text):
+    match = re.search(r"(\d+)\.(\d+)\.(\d+)", str(text or ""))
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def read_package_json(project):
+    path = Path(project) / "package.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def discover_js(project, override=None):
+    """Discover the JS package manager; never swap it silently.
+
+    Signals, in order: explicit --package-manager override, the
+    packageManager field, then lockfiles. A declared manager that
+    disagrees with the lockfile, is unknown, or is not installed is an
+    error recorded in the plan/result, not a silent fallback. With no
+    signal at all, npm is the documented default.
+    """
+    project = Path(project)
+    package = read_package_json(project)
+    declared_raw = package.get("packageManager")
+    declared = declared_version = None
+    if isinstance(declared_raw, str) and declared_raw.strip():
+        match = re.match(r"([^@]+)(?:@(.+))?$", declared_raw.strip())
+        if match:
+            declared, declared_version = match.group(1), match.group(2)
+    lockfiles = sorted(name for name in LOCKFILE_MANAGERS
+                       if (project / name).is_file())
+    lock_managers = sorted({LOCKFILE_MANAGERS[name] for name in lockfiles})
+    scripts = package.get("scripts") if isinstance(
+        package.get("scripts"), dict) else {}
+    discovery = {
+        "declared_package_manager": declared_raw,
+        "declared_manager": declared,
+        "declared_version": declared_version,
+        "lockfiles": lockfiles,
+        "lockfile_managers": lock_managers,
+        "scripts": sorted(scripts),
+        "test_script": scripts.get("test"),
+        "override": override,
+        "manager": None,
+        "source": None,
+        "error": None,
+    }
+    if override:
+        discovery.update(manager=override, source="override")
+        if declared and declared != override:
+            discovery["deviation"] = (
+                f"override {override} differs from declared {declared}")
+        elif lock_managers and override not in lock_managers:
+            discovery["deviation"] = (
+                f"override {override} differs from lockfile manager(s) "
+                f"{', '.join(lock_managers)}")
+    elif declared:
+        if declared not in KNOWN_MANAGERS:
+            discovery["error"] = (
+                f"declared packageManager {declared_raw!r} is not a "
+                "manager this runner knows how to drive; refusing to "
+                "swap it silently (pass --package-manager to override "
+                "explicitly)")
+        elif lock_managers and declared not in lock_managers:
+            discovery["error"] = (
+                f"declared packageManager {declared} disagrees with "
+                f"lockfile(s) {', '.join(lockfiles)} "
+                f"({', '.join(lock_managers)}); refusing to pick one "
+                "silently (pass --package-manager to override explicitly)")
+        elif len(lock_managers) > 1:
+            discovery["error"] = (
+                f"multiple lockfiles for different managers "
+                f"({', '.join(lockfiles)}); refusing to pick one silently")
+        else:
+            discovery.update(manager=declared, source="packageManager")
+    elif len(lock_managers) == 1:
+        discovery.update(manager=lock_managers[0], source="lockfile")
+    elif len(lock_managers) > 1:
+        discovery["error"] = (
+            f"multiple lockfiles for different managers "
+            f"({', '.join(lockfiles)}) and no packageManager field; "
+            "refusing to pick one silently")
+    else:
+        discovery.update(manager="npm", source="default-no-signal")
+    if discovery["manager"] and not shutil.which(discovery["manager"]):
+        discovery["error"] = (
+            f"package manager {discovery['manager']} is not installed "
+            "or not on PATH; refusing to swap it silently")
+        discovery["manager_unavailable"] = discovery["manager"]
+    return discovery
+
+
+def install_command(copy_dir, ignore_scripts=False, discovery=None):
+    """Frozen dependency install for the temp copy, per discovered manager.
+
+    Without this, tools like Vitest are missing in the copy and the
+    preflight fails with "vitest: not found".
+    """
+    if discovery is None:
+        discovery = discover_js(copy_dir)
+    manager = discovery.get("manager") or "npm"
+    has_lock = manager in (discovery.get("lockfile_managers") or [])
+    if manager == "npm":
+        command = "npm ci" if has_lock else "npm install"
+    elif manager == "pnpm":
+        command = ("pnpm install --frozen-lockfile" if has_lock
+                   else "pnpm install")
+    elif manager == "yarn":
+        berry = (_version_tuple(discovery.get("declared_version"))
+                 or (0, 0, 0)) >= (2, 0, 0)
+        if has_lock:
+            command = ("yarn install --immutable" if berry
+                       else "yarn install --frozen-lockfile")
+        else:
+            command = "yarn install"
+    elif manager == "bun":
+        command = ("bun install --frozen-lockfile" if has_lock
+                   else "bun install")
+    else:  # pragma: no cover - discovery only yields known managers
+        command = f"{manager} install"
+    if ignore_scripts:
+        command += " --ignore-scripts"
+    return command
+
+
+def test_runner_compat(project, test_runner):
+    """Check the declared/installed test-runner version before installing.
+
+    Returns a record with status compatible/incompatible/unknown. The
+    caller stops on anything but compatible unless the user passed
+    --allow-incompatible-test-runner; the project is never downgraded.
+    """
+    if not test_runner:
+        return None
+    record = {"test_runner": test_runner, "declared": None,
+              "installed_version": None, "checked_version": None,
+              "known_range": None, "status": "unknown", "detail": None}
+    package = read_package_json(project)
+    for section in ("devDependencies", "dependencies"):
+        deps = package.get(section)
+        if isinstance(deps, dict) and test_runner in deps:
+            record["declared"] = deps[test_runner]
+            break
+    installed = Path(project) / "node_modules" / test_runner / "package.json"
+    if installed.is_file():
+        try:
+            record["installed_version"] = json.loads(
+                installed.read_text(encoding="utf-8")).get("version")
+        except (OSError, ValueError):
+            pass
+    checked = _version_tuple(record["installed_version"]
+                             or record["declared"])
+    if checked:
+        record["checked_version"] = ".".join(str(p) for p in checked)
+    bounds = TEST_RUNNER_COMPAT.get(test_runner)
+    if bounds is None:
+        record["detail"] = (f"no known-compatible range table for "
+                            f"{test_runner!r}; verify the pinned runner "
+                            "plugin supports it before mutating")
+        return record
+    record["known_range"] = f">={bounds[0]} <{bounds[1]}"
+    if checked is None:
+        record["detail"] = (f"could not determine the {test_runner} "
+                            "version from package.json or node_modules")
+        return record
+    low, high = _version_tuple(bounds[0]), _version_tuple(bounds[1])
+    if low <= checked < high:
+        record["status"] = "compatible"
+    else:
+        record["status"] = "incompatible"
+        record["detail"] = (
+            f"{test_runner} {record['checked_version']} is outside the "
+            f"known-compatible range {record['known_range']} for the "
+            "pinned runner plugin; refusing to downgrade the project "
+            "silently")
+    return record
+
+
+def detect_junit5(project):
+    """Generic JUnit 5 signal in Maven/Gradle build files."""
+    project = Path(project)
+    candidates = ["pom.xml", "build.gradle", "build.gradle.kts",
+                  "gradle/libs.versions.toml"]
+    for name in candidates:
+        path = project / name
+        if path.is_file():
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if re.search(r"junit[-_. ]?jupiter|org\.junit\.jupiter|"
+                         r"junit-bom|junit-platform", text, re.IGNORECASE):
+                return True
+    return False
+
+
+def junit5_plugin_version(pit_version, override=None):
+    if override:
+        return override
+    pit = _version_tuple(pit_version)
+    if pit is None:
+        return None
+    for minimum, plugin in JUNIT5_PLUGIN_BY_PIT:
+        if pit >= _version_tuple(minimum):
+            return plugin
+    return None
+
+
+def pit_plan(args, version):
+    detected = detect_junit5(args.project)
+    requested = bool(getattr(args, "junit5", False))
+    disabled = bool(getattr(args, "no_junit5", False))
+    enabled = (detected or requested) and not disabled
+    plugin_version = junit5_plugin_version(
+        version, getattr(args, "junit5_plugin_version", None))
+    return {
+        "version": version,
+        "target_classes": _csv(getattr(args, "target_classes", None)),
+        "target_tests": _csv(getattr(args, "target_tests", None)),
+        "junit5": {
+            "detected": detected,
+            "requested": requested,
+            "disabled": disabled,
+            "enabled": enabled,
+            "plugin_artifact": "org.pitest:pitest-junit5-plugin",
+            "plugin_version": plugin_version if enabled else None,
+            "error": ("no JUnit 5 plugin release is known to load on "
+                      f"PIT {version}; pass --junit5-plugin-version "
+                      "explicitly" if enabled and not plugin_version
+                      else None),
+        },
+    }
+
+
+def ensure_pit_junit5_plugin(copy_dir, pit_version, plugin_version):
+    """Add the PIT JUnit 5 plugin dependency to the COPY's pom.xml only.
+
+    The plugin must sit on the PIT tool classpath (plugin dependencies),
+    not the project test classpath. The original pom.xml is untouched.
+    Returns a status string for the audit trail.
+    """
+    pom = Path(copy_dir) / "pom.xml"
+    if not pom.is_file():
+        raise ValueError(
+            "JUnit 5 PIT plugin injection needs a Maven pom.xml in the "
+            "copy; for Gradle use the project's own PIT configuration "
+            "or pass --no-junit5")
+    tree = ElementTree.parse(pom)
+    root = tree.getroot()
+    ns = ""
+    if root.tag.startswith("{"):
+        ns = root.tag.split("}")[0] + "}"
+        ElementTree.register_namespace("", ns.strip("{}"))
+
+    def find(parent, tag):
+        return parent.find(f"{ns}{tag}")
+
+    def ensure(parent, tag):
+        child = find(parent, tag)
+        if child is None:
+            child = ElementTree.SubElement(parent, f"{ns}{tag}")
+        return child
+
+    def text_of(parent, tag):
+        child = find(parent, tag)
+        return (child.text or "").strip() if child is not None else ""
+
+    build = ensure(root, "build")
+    plugins = ensure(build, "plugins")
+    plugin = None
+    for candidate in plugins.findall(f"{ns}plugin"):
+        if text_of(candidate, "artifactId") == "pitest-maven":
+            plugin = candidate
+            break
+    if plugin is None:
+        plugin = ElementTree.SubElement(plugins, f"{ns}plugin")
+        for tag, value in (("groupId", "org.pitest"),
+                           ("artifactId", "pitest-maven"),
+                           ("version", pit_version)):
+            ensure(plugin, tag).text = value
+        status = "added pitest-maven plugin with JUnit 5 dependency to copy"
+    else:
+        status = "added JUnit 5 dependency to existing plugin in copy"
+    dependencies = ensure(plugin, "dependencies")
+    for dependency in dependencies.findall(f"{ns}dependency"):
+        if text_of(dependency, "artifactId") == "pitest-junit5-plugin":
+            return "JUnit 5 plugin already declared; copy left as-is"
+    dependency = ElementTree.SubElement(dependencies, f"{ns}dependency")
+    for tag, value in (("groupId", "org.pitest"),
+                       ("artifactId", "pitest-junit5-plugin"),
+                       ("version", plugin_version)):
+        ensure(dependency, tag).text = value
+    tree.write(pom, encoding="utf-8", xml_declaration=True)
+    return status
+
+
+def _csv(values):
+    """Flatten repeatable CLI options that may also be comma-separated."""
+    flattened = []
+    for value in values or []:
+        flattened.extend(part.strip() for part in str(value).split(",")
+                         if part.strip())
+    return flattened
+
+
+def stryker_tool_install_command(version, test_runner=None, manager="npm"):
+    """Install pinned Stryker packages into the copy only."""
+    packages = [f"@stryker-mutator/core@{version}"]
+    if test_runner:
+        packages.append(f"@stryker-mutator/{test_runner}-runner@{version}")
+    quoted = " ".join(shlex.quote(package) for package in packages)
+    if manager == "pnpm":
+        return f"pnpm add --save-dev --ignore-scripts {quoted}"
+    if manager == "yarn":
+        return f"yarn add --dev --ignore-scripts {quoted}"
+    if manager == "bun":
+        return f"bun add --dev --ignore-scripts {quoted}"
+    return f"npm install --no-save --ignore-scripts {quoted}"
+
+
+def mutation_command(tool, version, copy_dir, args=None):
+    if tool == "pit":
+        reports = Path(copy_dir) / "target" / "pit-reports"
+        command = (f"mvn org.pitest:pitest-maven:{version}:mutationCoverage "
+                   f"-DoutputFormats=XML "
+                   f"-DreportsDirectory={shlex.quote(str(reports))} "
+                   f"-DtimestampedReports=false")
+        target_classes = _csv(getattr(args, "target_classes", None))
+        if target_classes:
+            command += (" -DtargetClasses="
+                        + shlex.quote(",".join(target_classes)))
+        target_tests = _csv(getattr(args, "target_tests", None))
+        if target_tests:
+            command += (" -DtargetTests="
+                        + shlex.quote(",".join(target_tests)))
+        return command
+    if tool == "stryker":
+        manager = (getattr(args, "resolved_package_manager", None)
+                   or getattr(args, "package_manager", None) or "npm")
+        prefix = {"npm": ["npx"], "pnpm": ["pnpm", "exec"],
+                  "yarn": ["yarn"], "bun": ["bunx"]}.get(manager, ["npx"])
+        parts = [*prefix, "stryker", "run"]
+        test_runner = getattr(args, "test_runner", None)
+        if test_runner:
+            parts.extend(["--testRunner", test_runner])
+        reporters = getattr(args, "reporters", None) or "clear-text,json"
+        parts.extend(["--reporters", reporters])
+        mutate = _csv(getattr(args, "mutate", None))
+        if mutate:
+            parts.extend(["--mutate", ",".join(mutate)])
+        test_files = _csv(getattr(args, "test_files", None))
+        if test_files:
+            parts.extend(["--testFiles", ",".join(test_files)])
+        ignore_patterns = list(DEFAULT_STRYKER_IGNORE_PATTERNS)
+        for pattern in _csv(getattr(args, "ignore_patterns", None)):
+            if pattern not in ignore_patterns:
+                ignore_patterns.append(pattern)
+        parts.extend(["--ignorePatterns", ",".join(ignore_patterns)])
+        concurrency = getattr(args, "concurrency", None)
+        if concurrency:
+            parts.extend(["--concurrency", str(concurrency)])
+        return " ".join(shlex.quote(part) for part in parts)
+    raise ValueError(f"no mutation command for tool {tool!r}")
+
+
+def find_report(tool, copy_dir):
+    pattern = "mutations.xml" if tool == "pit" else "mutation.json"
+    candidates = sorted(Path(copy_dir).rglob(pattern),
+                        key=lambda p: p.stat().st_mtime)
+    return candidates[-1] if candidates else None
+
+
+def normalise_stryker(path):
+    """Normalise a Stryker mutation.json report to the standard shape."""
+    try:
+        from normalise_stryker_report import normalise as external
+        return external(path)
+    except ImportError:
+        pass
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    mutants = []
+    for file, info in (data.get("files") or {}).items():
+        for m in info.get("mutants") or []:
+            status = m.get("status", "")
+            if status not in STRYKER_STATUSES:
+                raise ValueError(f"unknown Stryker status: {status!r}")
+            mutants.append({
+                "file": file,
+                "line": int(((m.get("location") or {}).get("start") or {}).get("line") or 0),
+                "status": status,
+                "mutator": m.get("mutatorName", ""),
+                "description": m.get("description", ""),
+                "killing_tests": m.get("killedBy") or [],
+                "detected": status in ("Killed", "Timeout"),
+            })
+    return mutants
+
+
+def summarise(mutants, changed_ranges=None):
+    counts = Counter(m["status"] for m in mutants)
+    summary = {"total": len(mutants), "counts": dict(counts), "diff": None}
+    if changed_ranges:
+        scoped = diff_scope(mutants, changed_ranges)
+        summary["diff"] = {"scoped_mutants": len(scoped), **diff_score(scoped)}
+        if not scoped:
+            summary["diff"]["note"] = "no mutants in diff"
+    return summary
+
+
+def survivor_keys(mutants):
+    return {(m["file"], m["line"], m["mutator"])
+            for m in mutants if m["status"] in ("Survived", "NoCoverage")}
+
+
+def manual_run(args, copy_dir, result):
+    """Apply one replacement in the copy, witness it, restore, verdict."""
+    target = Path(copy_dir) / args.file
+    if not target.is_file():
+        raise ValueError(f"manual file not found in copy: {args.file}")
+    original = target.read_text(encoding="utf-8")
+    if original.count(args.find) != 1:
+        raise ValueError(
+            f"--find must occur exactly once in {args.file} "
+            f"(found {original.count(args.find)})")
+    digest = hashlib.sha256(original.encode()).hexdigest()
+
+    result["preflight"] = run_command(args.witness, copy_dir, args.timeout)
+    if not result["preflight"]["passed"]:
+        result["notes"].append(
+            "witness failed on unmutated code; verdict would be meaningless")
+        return 2
+
+    verdicts = []
+    try:
+        target.write_text(original.replace(args.find, args.replace),
+                          encoding="utf-8")
+        runs = 2 if args.rerun else 1
+        for _ in range(runs):
+            run = run_command(args.witness, copy_dir, args.timeout)
+            result.setdefault("witness_runs", []).append(run)
+            verdicts.append("Survived" if run["passed"] else "Killed")
+    finally:
+        target.write_text(original, encoding="utf-8")
+    restored = hashlib.sha256(
+        target.read_text(encoding="utf-8").encode()).hexdigest() == digest
+    verdict = verdicts[0] if len(set(verdicts)) == 1 else "Unstable"
+    result["manual"] = {
+        "file": args.file, "find": args.find, "replace": args.replace,
+        "claim": args.claim, "verdict": verdict, "restored": restored,
+    }
+    result["counts"] = {verdict: 1}
+    if verdict == "Unstable":
+        result["unstable_note"] = (
+            "witness disagreed across reruns; treat as flaky, not a verdict")
+    if not restored:
+        result["notes"].append("WARNING: restore hash mismatch in copy")
+        return 3
+    return 0
+
+
+def default_preflight(args, result=None):
+    if args.tool == "stryker":
+        manager = ((result or {}).get("js") or {}).get("manager")
+        if manager == "bun":
+            return "bun run test"
+        if manager in KNOWN_MANAGERS:
+            return f"{manager} test"
+    return DEFAULT_PREFLIGHT.get(args.tool)
+
+
+def tool_run(args, copy_dir, result):
+    if args.tool == "stryker":
+        discovery = result.get("js") or discover_js(
+            args.project, getattr(args, "package_manager", None))
+        result["js"] = discovery
+        if discovery.get("error") and not getattr(
+                args, "skip_install", False):
+            result["notes"].append(discovery["error"])
+            return 3
+        compat = result.get("test_runner_compat")
+        if compat and compat["status"] != "compatible":
+            if getattr(args, "allow_incompatible_test_runner", False):
+                result["notes"].append(
+                    "test-runner compatibility overridden explicitly: "
+                    + (compat.get("detail") or compat["status"]))
+            else:
+                result["notes"].append(
+                    (compat.get("detail") or "test-runner compatibility "
+                     "unknown")
+                    + "; nothing was installed or mutated (pass "
+                    "--allow-incompatible-test-runner to override "
+                    "explicitly)")
+                return 3
+    if args.tool == "pit":
+        junit5 = (result.get("pit") or {}).get("junit5") or {}
+        if junit5.get("error"):
+            result["notes"].append(junit5["error"])
+            return 3
+    if args.tool == "stryker" and not getattr(args, "skip_install", False):
+        result["install"] = run_command(
+            install_command(copy_dir,
+                            getattr(args, "ignore_scripts", False),
+                            result.get("js")),
+            copy_dir, args.timeout)
+        if not result["install"]["passed"]:
+            result["notes"].append(
+                "dependency install failed in the temp copy; "
+                "preflight and mutation were not run")
+            return 3
+    preflight_cmd = args.preflight or default_preflight(args, result)
+    result["preflight"] = run_command(preflight_cmd, copy_dir, args.timeout)
+    if not result["preflight"]["passed"]:
+        result["notes"].append(
+            "preflight reference run failed; mutation on a red/flaky "
+            "suite is meaningless, so the tool was not run")
+        return 2
+
+    # Install the mutation tool only after the green reference run, so
+    # adding tool packages cannot change the suite being proven green.
+    if args.tool == "stryker" and not getattr(args, "skip_tool_install", False):
+        result["tool_install"] = run_command(
+            stryker_tool_install_command(
+                result["version"], getattr(args, "test_runner", None),
+                (result.get("js") or {}).get("manager") or "npm"),
+            copy_dir, args.timeout)
+        if not result["tool_install"]["passed"]:
+            result["notes"].append(
+                "mutation tool install failed in the temp copy; "
+                "mutation was not run")
+            return 3
+    if args.tool == "pit":
+        junit5 = (result.get("pit") or {}).get("junit5") or {}
+        if junit5.get("enabled"):
+            try:
+                junit5["copy_pom"] = ensure_pit_junit5_plugin(
+                    copy_dir, result["version"], junit5["plugin_version"])
+            except (ValueError, OSError, ElementTree.ParseError) as exc:
+                result["notes"].append(str(exc))
+                return 3
+    command = mutation_command(args.tool, result["version"], copy_dir, args)
+    result["mutation"] = run_command(command, copy_dir, args.timeout)
+    report = find_report(args.tool, copy_dir)
+    if report is None:
+        result["notes"].append(
+            f"no report found after mutation command "
+            f"(exit {result['mutation']['exit_code']})")
+        return 3
+    result["report_path"] = str(report)
+    normalise = normalise_pit if args.tool == "pit" else normalise_stryker
+    mutants = normalise(report)
+    changed = (json.loads(Path(args.changed_ranges).read_text(encoding="utf-8"))
+               if args.changed_ranges else None)
+    result.update(summarise(mutants, changed))
+    result["mutants"] = mutants
+
+    if args.rerun:
+        rerun = run_command(command, copy_dir, args.timeout)
+        result["rerun"] = rerun
+        report2 = find_report(args.tool, copy_dir)
+        if report2 is not None:
+            unstable = survivor_keys(mutants) ^ survivor_keys(normalise(report2))
+            result["unstable_mutants"] = [
+                {"file": f, "line": line, "mutator": mut}
+                for f, line, mut in sorted(unstable)]
+            if unstable:
+                result["unstable_note"] = (
+                    f"{len(unstable)} mutant(s) changed verdict across "
+                    "reruns; classify as unstable/flaky, not killed/survived")
+    return 0
+
+
+def build_plan(args):
+    version = args.version or DEFAULT_VERSIONS.get(args.tool)
+    discovery = (discover_js(args.project,
+                             getattr(args, "package_manager", None))
+                 if args.tool == "stryker" else None)
+    if discovery and discovery.get("manager"):
+        args.resolved_package_manager = discovery["manager"]
+    compat = (test_runner_compat(args.project,
+                                 getattr(args, "test_runner", None))
+              if args.tool == "stryker" else None)
+    pit = pit_plan(args, version) if args.tool == "pit" else None
+    plan = {
+        "project": str(Path(args.project).resolve()),
+        "tool": args.tool,
+        "version": version,
+        "out": str(Path(args.out).resolve()) if args.out else None,
+        "excluded_dirs": sorted(EXCLUDED_DIRS),
+        "preflight": (args.witness if args.tool == "manual"
+                      else args.preflight
+                      or default_preflight(args, {"js": discovery})),
+        "mutation_command": (None if args.tool == "manual" else
+                             mutation_command(args.tool, version,
+                                              "<temp-copy>", args)),
+        "install_command": (
+            install_command(args.project,
+                            getattr(args, "ignore_scripts", False),
+                            discovery)
+            if args.tool == "stryker"
+            and not getattr(args, "skip_install", False) else None),
+        "tool_install_command": (
+            stryker_tool_install_command(
+                version, getattr(args, "test_runner", None),
+                (discovery or {}).get("manager") or "npm")
+            if args.tool == "stryker"
+            and not getattr(args, "skip_tool_install", False) else None),
+        "js": discovery,
+        "test_runner_compat": compat,
+        "allow_incompatible_test_runner": bool(
+            getattr(args, "allow_incompatible_test_runner", False)),
+        "pit": pit,
+        "stryker": ({
+            "test_runner": getattr(args, "test_runner", None),
+            "mutate": _csv(getattr(args, "mutate", None)),
+            "test_files": _csv(getattr(args, "test_files", None)),
+            "ignore_patterns": _csv(getattr(args, "ignore_patterns", None)),
+            "reporters": getattr(args, "reporters", None) or "clear-text,json",
+            "concurrency": getattr(args, "concurrency", None),
+        } if args.tool == "stryker" else None),
+        "work_dir": (str(Path(args.work_dir).resolve())
+                     if getattr(args, "work_dir", None) else None),
+        "changed_ranges": args.changed_ranges,
+        "rerun": args.rerun,
+        "original_modified": False,
+    }
+    errors = []
+    if discovery and discovery.get("error") and not getattr(
+            args, "skip_install", False):
+        errors.append(discovery["error"])
+    if compat and compat["status"] != "compatible" and not getattr(
+            args, "allow_incompatible_test_runner", False):
+        errors.append(compat.get("detail")
+                      or "test-runner compatibility unknown")
+    if pit and pit["junit5"].get("error"):
+        errors.append(pit["junit5"]["error"])
+    plan["error"] = "; ".join(errors) if errors else None
+    if args.tool == "manual":
+        plan["manual"] = {"file": args.file, "find": args.find,
+                          "replace": args.replace, "claim": args.claim,
+                          "witness": args.witness}
+    return plan
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--project", required=True)
+    parser.add_argument("--tool", required=True,
+                        choices=["pit", "stryker", "manual"])
+    parser.add_argument("--out", help="directory for result.json (outside repo)")
+    parser.add_argument("--version", help="pinned tool version override")
+    parser.add_argument("--preflight", help="reference test command override")
+    parser.add_argument("--changed-ranges", help="changed_ranges.json path")
+    parser.add_argument("--timeout", type=int, help="per-command timeout, seconds")
+    parser.add_argument("--rerun", action="store_true",
+                        help="run twice; verdict changes are marked unstable")
+    parser.add_argument("--skip-install", action="store_true",
+                        help="stryker: do not run npm ci/install in the copy")
+    parser.add_argument("--ignore-scripts", action="store_true",
+                        help="stryker: pass --ignore-scripts to dependency install")
+    parser.add_argument("--skip-tool-install", action="store_true",
+                        help="stryker: do not install pinned Stryker packages in the copy")
+    parser.add_argument("--test-runner",
+                        help="stryker: test runner name, e.g. vitest")
+    parser.add_argument("--mutate", action="append", default=[],
+                        help="stryker: file/range/glob to mutate; repeat or comma-separate")
+    parser.add_argument("--test-files", action="append", default=[],
+                        help="stryker: test file/glob to run; repeat or comma-separate")
+    parser.add_argument("--ignore-patterns", action="append", default=[],
+                        help="stryker: extra ignore pattern; repeat or comma-separate")
+    parser.add_argument("--reporters",
+                        help="stryker: reporters (default: clear-text,json)")
+    parser.add_argument("--concurrency", type=int,
+                        help="stryker: worker concurrency")
+    parser.add_argument("--package-manager", choices=sorted(KNOWN_MANAGERS),
+                        help="stryker: explicit package-manager override; "
+                             "recorded as a deviation when it differs "
+                             "from the declared/lockfile manager")
+    parser.add_argument("--allow-incompatible-test-runner",
+                        action="store_true",
+                        help="stryker: proceed despite unknown or "
+                             "known-incompatible test-runner version; "
+                             "recorded in result.json")
+    parser.add_argument("--target-classes", action="append", default=[],
+                        help="pit: class/glob to mutate; repeat or "
+                             "comma-separate")
+    parser.add_argument("--target-tests", action="append", default=[],
+                        help="pit: test class/glob to run; repeat or "
+                             "comma-separate")
+    parser.add_argument("--junit5", action="store_true",
+                        help="pit: add the JUnit 5 plugin dependency to "
+                             "the copy's pom.xml (auto-detected otherwise)")
+    parser.add_argument("--no-junit5", action="store_true",
+                        help="pit: do not add the JUnit 5 plugin, even "
+                             "when JUnit 5 is detected")
+    parser.add_argument("--junit5-plugin-version",
+                        help="pit: pinned JUnit 5 plugin version override")
+    parser.add_argument("--work-dir",
+                        help="directory for the temporary copy (default: system temp)")
+    parser.add_argument("--keep-copy", action="store_true",
+                        help="keep the temporary copy for inspection")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="print the plan as JSON; execute nothing")
+    parser.add_argument("--file", help="manual: file to mutate, relative to project")
+    parser.add_argument("--find", help="manual: exact text to replace (once)")
+    parser.add_argument("--replace", help="manual: replacement text")
+    parser.add_argument("--claim", default="", help="manual: claim falsified")
+    parser.add_argument("--witness", help="manual: witness test command")
+    args = parser.parse_args(argv)
+
+    stryker_only = (args.test_runner or args.mutate or args.test_files or
+                    args.ignore_patterns or args.reporters or
+                    args.concurrency or args.ignore_scripts or
+                    args.skip_tool_install or args.package_manager or
+                    args.allow_incompatible_test_runner)
+    if args.tool != "stryker" and stryker_only:
+        parser.error("Stryker options require --tool stryker")
+    pit_only = (args.target_classes or args.target_tests or args.junit5
+                or args.no_junit5 or args.junit5_plugin_version)
+    if args.tool != "pit" and pit_only:
+        parser.error("PIT options require --tool pit")
+    if args.junit5 and args.no_junit5:
+        parser.error("--junit5 and --no-junit5 are mutually exclusive")
+    if args.tool == "manual" and not all(
+            [args.file, args.find, args.replace is not None, args.witness]):
+        parser.error("manual mode requires --file, --find, --replace, --witness")
+    project = Path(args.project)
+    if not project.is_dir():
+        parser.error(f"project not found: {args.project}")
+
+    plan = build_plan(args)
+    if args.dry_run:
+        print(json.dumps({"dry_run": True, "plan": plan}, indent=2))
+        return 4 if plan.get("error") else 0
+
+    result = {
+        "schema_version": 1,
+        "tool": args.tool,
+        "version": plan["version"],
+        "project": plan["project"],
+        "started_at": now(),
+        "dry_run": False,
+        "install": None,
+        "tool_install": None,
+        "js": plan.get("js"),
+        "test_runner_compat": plan.get("test_runner_compat"),
+        "allow_incompatible_test_runner": plan.get(
+            "allow_incompatible_test_runner"),
+        "pit": plan.get("pit"),
+        "stryker": plan.get("stryker"),
+        "preflight": None,
+        "mutation": None,
+        "counts": {},
+        "diff": None,
+        "unstable_note": None,
+        "notes": [],
+        "original_modified": False,
+    }
+    if args.work_dir:
+        Path(args.work_dir).mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix="mutation-run-", dir=args.work_dir)
+    copy_dir = Path(tmp) / "project"
+    try:
+        copy_project(project, copy_dir)
+        if args.tool == "manual":
+            code = manual_run(args, copy_dir, result)
+        else:
+            code = tool_run(args, copy_dir, result)
+    except (ValueError, OSError) as exc:
+        result["notes"].append(f"error: {exc}")
+        code = 4 if args.tool == "manual" else 3
+    finally:
+        result["finished_at"] = now()
+        if args.keep_copy:
+            result["copy_dir"] = str(copy_dir)
+        else:
+            shutil.rmtree(tmp, ignore_errors=True)
+    if args.out:
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "result.json").write_text(
+            json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({k: result[k] for k in
+                      ("tool", "version", "counts", "diff",
+                       "unstable_note", "notes") if k in result}, indent=2))
+    if "manual" in result:
+        print(json.dumps({"manual": result["manual"]}, indent=2))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

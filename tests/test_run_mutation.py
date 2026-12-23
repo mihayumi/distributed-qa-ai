@@ -1,0 +1,407 @@
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "skills/mutation-testing/scripts"))
+import run_mutation  # noqa: E402
+from run_mutation import (  # noqa: E402
+    build_plan, copy_project, discover_js, ensure_pit_junit5_plugin,
+    install_command, junit5_plugin_version, main, summarise,
+    test_runner_compat)
+
+
+def make_project(root):
+    project = Path(root, "project")
+    (project / "src").mkdir(parents=True)
+    (project / "src" / "pay.py").write_text(
+        "def can_charge(amount, balance):\n    return amount <= balance\n")
+    (project / "test_pay.py").write_text(
+        "from src.pay import can_charge\n"
+        "assert can_charge(100, 100)\n"
+        "assert not can_charge(101, 100)\n")
+    for excluded in (".git", "node_modules", "target", "build", "reports",
+                     ".claude", ".agents"):
+        folder = project / excluded
+        folder.mkdir()
+        (folder / "junk.txt").write_text("junk")
+    return project
+
+
+WITNESS = f"{sys.executable} test_pay.py"
+
+
+class CopyTest(unittest.TestCase):
+    def test_exclusions_and_original_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = make_project(tmp)
+            dest = copy_project(project, Path(tmp, "copy"))
+            for excluded in (".git", "node_modules", "target", "build", "reports",
+                     ".claude", ".agents"):
+                self.assertFalse((dest / excluded).exists(), excluded)
+            self.assertTrue((dest / "src" / "pay.py").is_file())
+            self.assertTrue((project / "node_modules" / "junk.txt").is_file())
+
+
+class DryRunTest(unittest.TestCase):
+    def test_dry_run_prints_plan_and_executes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = make_project(tmp)
+            out = Path(tmp, "out")
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                code = main(["--project", str(project), "--tool", "pit",
+                             "--out", str(out), "--dry-run"])
+            self.assertEqual(0, code)
+            plan = json.loads(buffer.getvalue())["plan"]
+            self.assertIn("org.pitest:pitest-maven:1.17.4", plan["mutation_command"])
+            self.assertFalse(plan["original_modified"])
+            self.assertFalse(out.exists())
+
+    def test_stryker_command_is_pinned(self):
+        class Args:
+            project, tool, out = ".", "stryker", None
+            version = preflight = changed_ranges = None
+            rerun = skip_install = False
+        plan = build_plan(Args())
+        self.assertIn("@stryker-mutator/core@10.1.1",
+                      plan["tool_install_command"])
+        self.assertIn("--reporters clear-text,json", plan["mutation_command"])
+        self.assertIn("--ignorePatterns .claude,.agents",
+                      plan["mutation_command"])
+        self.assertIn(plan["install_command"], ("npm ci", "npm install"))
+
+    def test_stryker_scope_options_are_forwarded(self):
+        class Args:
+            project, tool, out = ".", "stryker", None
+            version = preflight = changed_ranges = reporters = None
+            rerun = skip_install = skip_tool_install = False
+            ignore_scripts = True
+            test_runner = "vitest"
+            mutate = ["src/payment.ts:9-27", "src/refund.ts"]
+            test_files = ["src/payment.test.ts,src/refund.test.ts"]
+            ignore_patterns = ["docs,examples"]
+            concurrency = 2
+        plan = build_plan(Args())
+        self.assertIn("@stryker-mutator/vitest-runner@10.1.1",
+                      plan["tool_install_command"])
+        self.assertTrue(plan["install_command"].endswith("--ignore-scripts"))
+        self.assertIn("--testRunner vitest", plan["mutation_command"])
+        self.assertIn("--mutate src/payment.ts:9-27,src/refund.ts",
+                      plan["mutation_command"])
+        self.assertIn("--testFiles src/payment.test.ts,src/refund.test.ts",
+                      plan["mutation_command"])
+        self.assertIn("--ignorePatterns .claude,.agents,docs,examples",
+                      plan["mutation_command"])
+        self.assertIn("--concurrency 2", plan["mutation_command"])
+        self.assertEqual(["src/payment.ts:9-27", "src/refund.ts"],
+                         plan["stryker"]["mutate"])
+
+    def test_skip_install_omits_install_command(self):
+        class Args:
+            project, tool, out = ".", "stryker", None
+            version = preflight = changed_ranges = None
+            rerun = False
+            skip_install = True
+        self.assertIsNone(build_plan(Args())["install_command"])
+
+    def test_install_command_prefers_npm_ci_with_lockfile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual("npm install", install_command(tmp))
+            Path(tmp, "package-lock.json").write_text("{}")
+            self.assertEqual("npm ci", install_command(tmp))
+            self.assertEqual("npm ci --ignore-scripts",
+                             install_command(tmp, ignore_scripts=True))
+
+
+class ManualTest(unittest.TestCase):
+    def run_manual(self, tmp, find, replace):
+        project = make_project(tmp)
+        out = Path(tmp, "out")
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            code = main(["--project", str(project), "--tool", "manual",
+                         "--out", str(out), "--file", "src/pay.py",
+                         "--find", find, "--replace", replace,
+                         "--claim", "exact-balance charge allowed",
+                         "--witness", WITNESS])
+        result = json.loads((out / "result.json").read_text())
+        return code, result, project
+
+    def test_boundary_mutant_is_killed_and_restored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, result, project = self.run_manual(
+                tmp, "amount <= balance", "amount < balance")
+            self.assertEqual(0, code)
+            self.assertEqual("Killed", result["manual"]["verdict"])
+            self.assertTrue(result["manual"]["restored"])
+            self.assertTrue(result["preflight"]["passed"])
+            self.assertIn("amount <= balance",
+                          (project / "src" / "pay.py").read_text())
+
+    def test_unwitnessed_mutant_survives(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, result, _ = self.run_manual(
+                tmp, "return amount <= balance",
+                "return amount <= balance or amount == 0")
+            self.assertEqual(0, code)
+            self.assertEqual("Survived", result["manual"]["verdict"])
+
+    def test_find_must_occur_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, result, _ = self.run_manual(tmp, "amount", "amt")
+            self.assertEqual(4, code)
+            self.assertTrue(any("exactly once" in n for n in result["notes"]))
+
+    def test_result_json_shape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, result, _ = self.run_manual(
+                tmp, "amount <= balance", "amount < balance")
+            for key in ("schema_version", "tool", "version", "project",
+                        "started_at", "finished_at", "preflight", "counts",
+                        "diff", "unstable_note", "notes", "original_modified"):
+                self.assertIn(key, result)
+            self.assertEqual("manual", result["tool"])
+            self.assertFalse(result["original_modified"])
+
+
+def make_args(project, tool, **overrides):
+    args = SimpleNamespace(
+        project=str(project), tool=tool, out=None, version=None,
+        preflight=None, changed_ranges=None, rerun=False,
+        skip_install=False, ignore_scripts=False, skip_tool_install=False,
+        test_runner=None, mutate=[], test_files=[], ignore_patterns=[],
+        reporters=None, concurrency=None, package_manager=None,
+        allow_incompatible_test_runner=False, target_classes=[],
+        target_tests=[], junit5=False, no_junit5=False,
+        junit5_plugin_version=None, work_dir=None, witness=None)
+    for key, value in overrides.items():
+        setattr(args, key, value)
+    return args
+
+
+def make_js_project(root, package, lockfiles=()):
+    project = Path(root, "project")
+    project.mkdir(parents=True)
+    (project / "package.json").write_text(json.dumps(package))
+    for name in lockfiles:
+        (project / name).write_text("")
+    return project
+
+
+ALL_MANAGERS_PRESENT = mock.patch.object(
+    run_mutation.shutil, "which", lambda manager: f"/usr/bin/{manager}")
+
+
+class PitScopeTest(unittest.TestCase):
+    POM = ('<project xmlns="http://maven.apache.org/POM/4.0.0">'
+           "<modelVersion>4.0.0</modelVersion>"
+           "<groupId>com.example</groupId><artifactId>payment</artifactId>"
+           "<version>1.0.0</version><dependencies><dependency>"
+           "<groupId>org.junit.jupiter</groupId>"
+           "<artifactId>junit-jupiter</artifactId><version>5.11.0</version>"
+           "</dependency></dependencies></project>")
+
+    def test_target_scope_and_junit5_detection_in_plan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project")
+            project.mkdir()
+            (project / "pom.xml").write_text(self.POM)
+            plan = build_plan(make_args(
+                project, "pit",
+                target_classes=["com.example.payment.ChargeService,"
+                                "com.example.payment.RefundService"],
+                target_tests=["com.example.payment.ChargeServiceTest"]))
+            self.assertIn(
+                "-DtargetClasses=com.example.payment.ChargeService,"
+                "com.example.payment.RefundService",
+                plan["mutation_command"])
+            self.assertIn(
+                "-DtargetTests=com.example.payment.ChargeServiceTest",
+                plan["mutation_command"])
+            self.assertEqual("1.17.4", plan["pit"]["version"])
+            self.assertTrue(plan["pit"]["junit5"]["detected"])
+            self.assertTrue(plan["pit"]["junit5"]["enabled"])
+            self.assertEqual("1.2.2",
+                             plan["pit"]["junit5"]["plugin_version"])
+            self.assertIsNone(plan["error"])
+
+    def test_junit5_plugin_version_follows_pit_version(self):
+        self.assertEqual("1.2.3", junit5_plugin_version("1.31.1"))
+        self.assertEqual("1.2.2", junit5_plugin_version("1.17.4"))
+        self.assertIsNone(junit5_plugin_version("1.10.0"))
+        self.assertEqual("9.9.9",
+                         junit5_plugin_version("1.10.0", override="9.9.9"))
+
+    def test_plugin_injected_into_copy_pom_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project")
+            project.mkdir()
+            (project / "pom.xml").write_text(self.POM)
+            copy = copy_project(project, Path(tmp, "copy"))
+            status = ensure_pit_junit5_plugin(copy, "1.17.4", "1.2.2")
+            self.assertIn("added", status)
+            copied = (copy / "pom.xml").read_text()
+            self.assertIn("pitest-junit5-plugin", copied)
+            self.assertIn("pitest-maven", copied)
+            self.assertNotIn("pitest-junit5-plugin",
+                             (project / "pom.xml").read_text())
+            again = ensure_pit_junit5_plugin(copy, "1.17.4", "1.2.2")
+            self.assertIn("already declared", again)
+
+    def test_pit_options_rejected_for_stryker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = make_project(tmp)
+            with redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as raised:
+                    main(["--project", str(project), "--tool", "stryker",
+                          "--target-classes", "com.example.A", "--dry-run"])
+            self.assertEqual(2, raised.exception.code)
+
+
+class JsDiscoveryTest(unittest.TestCase):
+    def test_declared_manager_and_lockfile_drive_commands(self):
+        with tempfile.TemporaryDirectory() as tmp, ALL_MANAGERS_PRESENT:
+            project = make_js_project(
+                tmp,
+                {"packageManager": "pnpm@9.15.0",
+                 "scripts": {"test": "vitest run"},
+                 "devDependencies": {"vitest": "^4.1.0"}},
+                ["pnpm-lock.yaml"])
+            plan = build_plan(make_args(project, "stryker",
+                                        test_runner="vitest"))
+            self.assertEqual("pnpm", plan["js"]["manager"])
+            self.assertEqual("packageManager", plan["js"]["source"])
+            self.assertEqual("pnpm install --frozen-lockfile",
+                             plan["install_command"])
+            self.assertEqual("pnpm test", plan["preflight"])
+            self.assertTrue(plan["tool_install_command"].startswith(
+                "pnpm add --save-dev"))
+            self.assertIn("pnpm exec stryker run",
+                          plan["mutation_command"])
+            self.assertIsNone(plan["error"])
+
+    def test_lockfile_only_discovery_per_manager(self):
+        cases = [("yarn.lock", "yarn", "yarn install --frozen-lockfile"),
+                 ("bun.lockb", "bun", "bun install --frozen-lockfile"),
+                 ("package-lock.json", "npm", "npm ci")]
+        for lockfile, manager, command in cases:
+            with tempfile.TemporaryDirectory() as tmp, ALL_MANAGERS_PRESENT:
+                project = make_js_project(tmp, {"scripts": {}}, [lockfile])
+                discovery = discover_js(project)
+                self.assertEqual(manager, discovery["manager"], lockfile)
+                self.assertEqual("lockfile", discovery["source"])
+                self.assertEqual(command,
+                                 install_command(project, discovery=discovery))
+
+    def test_unknown_declared_manager_stops_without_swap(self):
+        with tempfile.TemporaryDirectory() as tmp, ALL_MANAGERS_PRESENT:
+            project = make_js_project(
+                tmp, {"packageManager": "custompm@1.0.0"}, ["pnpm-lock.yaml"])
+            discovery = discover_js(project)
+            self.assertIsNone(discovery["manager"])
+            self.assertIn("refusing to swap", discovery["error"])
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                code = main(["--project", str(project), "--tool", "stryker",
+                             "--dry-run"])
+            self.assertEqual(4, code)
+            self.assertIn("custompm",
+                          json.loads(buffer.getvalue())["plan"]["error"])
+
+    def test_declared_lockfile_mismatch_and_multiple_lockfiles_stop(self):
+        with tempfile.TemporaryDirectory() as tmp, ALL_MANAGERS_PRESENT:
+            project = make_js_project(
+                tmp, {"packageManager": "npm@10.0.0"}, ["pnpm-lock.yaml"])
+            self.assertIn("disagrees", discover_js(project)["error"])
+        with tempfile.TemporaryDirectory() as tmp, ALL_MANAGERS_PRESENT:
+            project = make_js_project(
+                tmp, {}, ["package-lock.json", "yarn.lock"])
+            self.assertIn("multiple lockfiles",
+                          discover_js(project)["error"])
+
+    def test_explicit_override_records_deviation(self):
+        with tempfile.TemporaryDirectory() as tmp, ALL_MANAGERS_PRESENT:
+            project = make_js_project(
+                tmp, {"packageManager": "custompm@1.0.0"}, ["pnpm-lock.yaml"])
+            discovery = discover_js(project, override="pnpm")
+            self.assertEqual("pnpm", discovery["manager"])
+            self.assertEqual("override", discovery["source"])
+            self.assertIn("deviation", discovery)
+            self.assertIsNone(discovery["error"])
+
+
+class TestRunnerCompatTest(unittest.TestCase):
+    def test_known_ranges(self):
+        cases = [("vitest", "^4.1.0", "compatible"),
+                 ("vitest", "^5.0.0", "incompatible"),
+                 ("mocha", "^11.0.0", "compatible"),
+                 ("mocha", "^12.0.0", "incompatible"),
+                 ("jest", "^29.7.0", "compatible"),
+                 ("jest", "catalog:", "unknown"),
+                 ("karma", "^6.4.0", "unknown")]
+        for runner, declared, status in cases:
+            with tempfile.TemporaryDirectory() as tmp:
+                project = make_js_project(
+                    tmp, {"devDependencies": {runner: declared}})
+                record = test_runner_compat(project, runner)
+                self.assertEqual(status, record["status"],
+                                 f"{runner} {declared}")
+
+    def test_incompatible_stops_dry_run_unless_overridden(self):
+        with tempfile.TemporaryDirectory() as tmp, ALL_MANAGERS_PRESENT:
+            project = make_js_project(
+                tmp, {"devDependencies": {"mocha": "^12.0.0"}},
+                ["package-lock.json"])
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                code = main(["--project", str(project), "--tool", "stryker",
+                             "--test-runner", "mocha", "--dry-run"])
+            self.assertEqual(4, code)
+            plan = json.loads(buffer.getvalue())["plan"]
+            self.assertEqual("incompatible",
+                             plan["test_runner_compat"]["status"])
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                code = main(["--project", str(project), "--tool", "stryker",
+                             "--test-runner", "mocha",
+                             "--allow-incompatible-test-runner", "--dry-run"])
+            self.assertEqual(0, code)
+            plan = json.loads(buffer.getvalue())["plan"]
+            self.assertTrue(plan["allow_incompatible_test_runner"])
+
+
+class SummariseTest(unittest.TestCase):
+    def test_counts_and_diff_score(self):
+        mutants = [
+            {"file": "com/x/A.java", "line": 5, "status": "Killed", "mutator": "M"},
+            {"file": "com/x/A.java", "line": 6, "status": "Survived", "mutator": "M"},
+            {"file": "com/x/A.java", "line": 99, "status": "Survived", "mutator": "M"},
+        ]
+        summary = summarise(mutants, {"src/main/java/com/x/A.java": [[5, 6]]})
+        self.assertEqual(3, summary["total"])
+        self.assertEqual(2, summary["diff"]["scoped_mutants"])
+        self.assertEqual(0.5, summary["diff"]["diff_score"])
+
+    def test_stryker_normalise(self):
+        report = {"files": {"src/pay.ts": {"mutants": [
+            {"status": "Killed", "mutatorName": "EqualityOperator",
+             "location": {"start": {"line": 19}}},
+            {"status": "Survived", "mutatorName": "ConditionalExpression",
+             "location": {"start": {"line": 21}}},
+        ]}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "mutation.json")
+            path.write_text(json.dumps(report))
+            mutants = run_mutation.normalise_stryker(path)
+        self.assertEqual(["Killed", "Survived"], [m["status"] for m in mutants])
+        self.assertEqual(19, mutants[0]["line"])
+
+
+if __name__ == "__main__":
+    unittest.main()

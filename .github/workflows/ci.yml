@@ -1,0 +1,47 @@
+name: ci
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests
+      - run: python -m pip install pytest==8.3.4
+      - run: python demo/manual-mutation/run_mutants.py
+  typescript:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: demo/stryker-payment-example
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm test
+      - run: npm run mutation
+        env:
+          GITHUB_STEP_SUMMARY: /dev/null
+      - run: python3 ../../skills/mutation-testing/scripts/normalise_stryker_report.py reports/mutation/mutation.json
+  java:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: mvn -B -f demo/pit-payment-example/pom.xml test org.pitest:pitest-maven:mutationCoverage
+      - name: Normalise and score the real PIT report
+        working-directory: demo/pit-payment-example
+        run: |
+          scripts=../../skills/mutation-testing/scripts
+          python3 $scripts/normalise_pit_report.py target/pit-reports/mutations.xml > mutants.json
+          echo '{"src/main/java/com/example/pay/PaymentService.java":[[1,60]]}' > ranges.json
+          python3 $scripts/diff_score.py mutants.json ranges.json
