@@ -1,0 +1,26 @@
+[
+  {
+    "mutant": "control: debit removed",
+    "status": "Killed"
+  },
+  {
+    "mutant": "idempotency check dropped",
+    "status": "Killed"
+  },
+  {
+    "mutant": "balance guard removed",
+    "status": "Killed"
+  },
+  {
+    "mutant": "balance boundary: > becomes >=",
+    "status": "Killed"
+  },
+  {
+    "mutant": "positive-amount guard removed",
+    "status": "Killed"
+  },
+  {
+    "mutant": "receipt amount zeroed on return",
+    "status": "Survived"
+  }
+]
