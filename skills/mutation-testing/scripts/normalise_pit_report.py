@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Normalise a PIT mutations.xml report into this skill's standard shape.
+
+Output: JSON list of mutants with file, line, status, mutator, description
+and killing tests. Statuses use the mutation-testing report-schema names:
+Killed, Survived, NoCoverage, Timeout, RuntimeError, CompileError, Ignored.
+
+PIT status mapping:
+  KILLED -> Killed          SURVIVED -> Survived
+  NO_COVERAGE -> NoCoverage TIMED_OUT -> Timeout
+  RUN_ERROR / MEMORY_ERROR -> RuntimeError
+  NON_VIABLE -> CompileError
+
+Usage: normalise_pit_report.py mutations.xml > mutants.json
+Feed the result into diff_score.py with the PR's changed ranges.
+"""
+import json
+import sys
+import xml.etree.ElementTree as ET
+
+STATUS_MAP = {
+    "KILLED": "Killed",
+    "SURVIVED": "Survived",
+    "NO_COVERAGE": "NoCoverage",
+    "TIMED_OUT": "Timeout",
+    "RUN_ERROR": "RuntimeError",
+    "MEMORY_ERROR": "RuntimeError",
+    "NON_VIABLE": "CompileError",
+}
+
+
+def text(elem, tag):
+    child = elem.find(tag)
+    return child.text.strip() if child is not None and child.text else ""
+
+
+def normalise(path):
+    root = ET.parse(path).getroot()
+    mutants = []
+    for m in root.iter("mutation"):
+        status = STATUS_MAP.get(m.get("status", ""), "Ignored")
+        source_file = text(m, "sourceFile")
+        mutated_class = text(m, "mutatedClass")
+        # PIT reports only the file name; rebuild a path-like identifier from
+        # the package so changed-range matching has something stable to use.
+        package = mutated_class.rsplit(".", 1)[0].replace(".", "/") if "." in mutated_class else ""
+        file = f"{package}/{source_file}" if package else source_file
+        mutants.append({
+            "file": file,
+            "line": int(text(m, "lineNumber") or 0),
+            "status": status,
+            "mutator": text(m, "mutator").rsplit(".", 1)[-1],
+            "description": text(m, "description"),
+            "killing_tests": [t for t in text(m, "killingTests").split("|") if t],
+            "detected": m.get("detected") == "true",
+        })
+    return mutants
+
+
+def main():
+    print(json.dumps(normalise(sys.argv[1]), indent=2))
+
+
+if __name__ == "__main__":
+    main()
