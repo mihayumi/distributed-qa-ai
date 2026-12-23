@@ -1,6 +1,6 @@
 ---
 name: mutation-testing
-description: Mutation testing for any stack, AI-agnostic. Scope runs to the PR diff, recompute a diff-true score, triage and explain surviving mutants, classify equivalents, and apply manual claim-based and fintech domain mutants where tools are blind. Runs externally with a pinned tool version; installs nothing into the target repository.
+description: Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or fintech domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.
 ---
 
 # Mutation Testing

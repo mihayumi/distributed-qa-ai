@@ -1,0 +1,34 @@
+{
+  "skill_name": "contract-testing",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I renamed the field amount to amountCents in the payment response. Is that safe?",
+      "expected_output": "Identifies a breaking change for consumers and suggests a compatible rollout.",
+      "assertions": [
+        "The rename is flagged as breaking",
+        "Existing consumers or contracts are searched first",
+        "A backward-compatible path is proposed"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Add contract tests to this repository.",
+      "expected_output": "Discovers the existing setup, then proposes before installing.",
+      "assertions": [
+        "Existing contract tooling is checked first",
+        "No dependency is added without approval",
+        "The choice comes with stated criteria"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Our consumer now ignores an optional field in the payment event. Do we need to change the contract?",
+      "expected_output": "Explains what the consumer actually relies on and whether the contract should drop the expectation.",
+      "assertions": [
+        "An unused field is not kept as a required expectation",
+        "Provider verification is mentioned"
+      ]
+    }
+  ]
+}

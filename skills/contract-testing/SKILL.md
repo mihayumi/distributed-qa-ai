@@ -1,6 +1,6 @@
 ---
 name: contract-testing
-description: Consumer-driven contract testing for HTTP APIs and events — discover the project's existing contract setup, or propose one with explicit criteria; verify provider against consumer expectations, flag breaking changes, and never install tooling into the repo without approval. AI-agnostic.
+description: Plans and verifies consumer-driven contract testing for HTTP APIs and events, and flags breaking changes. Use when the user mentions contract tests, Pact, API or event schema compatibility, or changes a payload shared between a provider and its consumers. Installs no tooling without approval.
 ---
 
 # Contract Testing

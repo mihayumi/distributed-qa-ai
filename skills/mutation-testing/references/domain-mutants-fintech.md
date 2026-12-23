@@ -10,6 +10,17 @@ How to read an entry: **Mutant** — the smallest change that breaks the claim.
 **Witness** — the cheapest test level that can prove it (unit < contract <
 integration < e2e; prefer the cheapest).
 
+## Contents
+
+- Money
+- Idempotency
+- Retries and timeouts
+- State machines
+- Reconciliation and ledger
+- Concurrency and ordering
+- Boundary and validation
+- Using this catalogue
+
 ## Money
 
 - Flip rounding mode (HALF_EVEN → HALF_UP). Witness: unit test on a
