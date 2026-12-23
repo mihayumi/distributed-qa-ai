@@ -19,16 +19,40 @@ DETECTED = {"Killed", "Timeout"}
 UNDETECTED = {"Survived", "NoCoverage"}
 
 
-def in_ranges(file, line, ranges):
-    return any(start <= line <= end for start, end in ranges.get(file, []))
+KNOWN = DETECTED | UNDETECTED | {"RuntimeError", "CompileError", "Ignored", "Equivalent"}
+
+
+def match_key(file, ranges):
+    """Return the changed path that refers to `file`, or None.
+
+    Reports use package paths (com/x/A.java) while git diff uses repository
+    paths (src/main/java/com/x/A.java), so match on a path-segment suffix.
+    """
+    keys = [k for k in ranges if k == file or k.endswith("/" + file)]
+    if len(keys) > 1:
+        raise ValueError(f"ambiguous path {file}: {keys}")
+    return keys[0] if keys else None
+
+
+def scope(mutants, ranges):
+    matched = [(m, match_key(m["file"], ranges)) for m in mutants]
+    if mutants and ranges and not any(key for _, key in matched):
+        raise ValueError("no changed path matches any file in the report")
+    return [
+        m for m, key in matched
+        if key and any(start <= m["line"] <= end for start, end in ranges[key])
+    ]
 
 
 def score(mutants):
     counts = Counter(m["status"] for m in mutants)
+    unknown = set(counts) - KNOWN
+    if unknown:
+        raise ValueError(f"unknown status: {sorted(unknown)}")
     detected = sum(counts[s] for s in DETECTED)
     undetected = sum(counts[s] for s in UNDETECTED)
-    valid = detected + undetected
     equivalents = counts.get("Equivalent", 0)
+    valid = detected + undetected + equivalents
     return {
         "counts": dict(counts),
         "detected": detected,
@@ -44,11 +68,20 @@ def score(mutants):
     }
 
 
+def load(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
 def main():
-    mutants = json.load(open(sys.argv[1]))
-    ranges = json.load(open(sys.argv[2]))
-    scoped = [m for m in mutants if in_ranges(m["file"], m["line"], ranges)]
-    print(json.dumps({"scoped_mutants": len(scoped), **score(scoped)}, indent=2))
+    if len(sys.argv) != 3:
+        sys.exit("usage: diff_score.py mutants.json changed_ranges.json")
+    try:
+        scoped = scope(load(sys.argv[1]), load(sys.argv[2]))
+        result = score(scoped)
+    except (OSError, ValueError) as error:
+        sys.exit(f"error: {error}")
+    print(json.dumps({"scoped_mutants": len(scoped), **result}, indent=2))
 
 
 if __name__ == "__main__":

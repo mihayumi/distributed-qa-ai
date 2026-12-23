@@ -18,8 +18,8 @@ Partially feasible — be explicit about which part touches the repo:
 
 - Maven: invoke the plugin by coordinates with `-D` properties, without
   editing `pom.xml`, e.g. `mvn org.pitest:pitest-maven:<pinned>:mutationCoverage`
-  with `targetClasses`, `targetTests`, `reportDir` and `historyInputLocation`
-  / `historyOutputLocation` pointed outside the repo. The JUnit 5 plugin
+  with `targetClasses`, `targetTests`, `reportsDirectory` and `historyInputFile`
+  / `historyOutputFile` pointed outside the repo. The JUnit 5 plugin
   dependency is the usual friction: if it is not already on the test
   classpath, external execution may need a declared dependency — say so and
   ask, do not edit the build silently.
@@ -43,7 +43,7 @@ Partially feasible — be explicit about which part touches the repo:
 - Native: XML/CSV/HTML. JSON in the mutation-testing report schema via the
   `pitest-mutation-testing-elements-plugin` — verify its current status
   before relying on it; otherwise normalise the XML with
-  `scripts/normalise-report.py`.
+  `scripts/normalise_pit_report.py`.
 - Statuses map to Killed / Survived / NoCoverage / Timeout / RuntimeError /
   CompileError (PIT: KILLED, SURVIVED, NO_COVERAGE, TIMED_OUT, RUN_ERROR,
   MEMORY_ERROR, NON_VIABLE).

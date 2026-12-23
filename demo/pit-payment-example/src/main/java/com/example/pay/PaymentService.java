@@ -16,7 +16,11 @@ public class PaymentService {
             throw new IllegalArgumentException("amount must be positive");
         }
         if (seenKeys.containsKey(idempotencyKey)) {
-            return seenKeys.get(idempotencyKey);
+            Receipt previous = seenKeys.get(idempotencyKey);
+            if (previous.amountCents() != amountCents) {
+                throw new IllegalStateException("idempotency key reused with another amount");
+            }
+            return previous;
         }
         if (amountCents > balanceCents) {
             throw new IllegalArgumentException("insufficient funds");

@@ -38,7 +38,10 @@ def normalise(path):
     root = ET.parse(path).getroot()
     mutants = []
     for m in root.iter("mutation"):
-        status = STATUS_MAP.get(m.get("status", ""), "Ignored")
+        raw_status = m.get("status", "")
+        if raw_status not in STATUS_MAP:
+            raise ValueError(f"unknown PIT status: {raw_status!r}")
+        status = STATUS_MAP[raw_status]
         source_file = text(m, "sourceFile")
         mutated_class = text(m, "mutatedClass")
         # PIT reports only the file name; rebuild a path-like identifier from
@@ -51,14 +54,20 @@ def normalise(path):
             "status": status,
             "mutator": text(m, "mutator").rsplit(".", 1)[-1],
             "description": text(m, "description"),
-            "killing_tests": [t for t in text(m, "killingTests").split("|") if t],
+            "killing_tests": [t for t in (text(m, "killingTests") or text(m, "killingTest")).split("|") if t],
             "detected": m.get("detected") == "true",
         })
     return mutants
 
 
 def main():
-    print(json.dumps(normalise(sys.argv[1]), indent=2))
+    if len(sys.argv) != 2:
+        sys.exit("usage: normalise_pit_report.py mutations.xml")
+    try:
+        mutants = normalise(sys.argv[1])
+    except (OSError, ValueError, ET.ParseError) as error:
+        sys.exit(f"error: {error}")
+    print(json.dumps(mutants, indent=2))
 
 
 if __name__ == "__main__":

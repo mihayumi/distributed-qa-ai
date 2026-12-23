@@ -7,7 +7,7 @@ PIT report -> normaliser -> diff-true score.
 
 ```bash
 mvn test                                   # suite green first
-mvn org.pitest:pitest-maven:mutationCoverage
+mvn test-compile org.pitest:pitest-maven:mutationCoverage
 ```
 
 Report lands in `target/pit-reports/mutations.xml`.

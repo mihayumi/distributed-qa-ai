@@ -8,7 +8,11 @@
     "status": "Killed"
   },
   {
-    "mutant": "balance check inverted",
+    "mutant": "balance guard removed",
+    "status": "Killed"
+  },
+  {
+    "mutant": "balance boundary: > becomes >=",
     "status": "Killed"
   },
   {
@@ -16,7 +20,7 @@
     "status": "Killed"
   },
   {
-    "mutant": "fee-less receipt: amount zeroed",
+    "mutant": "receipt amount zeroed on return",
     "status": "Survived"
   }
 ]

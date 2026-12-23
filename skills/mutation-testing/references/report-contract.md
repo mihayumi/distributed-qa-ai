@@ -7,6 +7,9 @@ NoCoverage, Timeout, RuntimeError, CompileError, Ignored). Human form: a
 short Markdown summary for the PR. Strip any inlined source text before
 posting publicly.
 
+The bundled scripts cover only the mutant list, counts and scores; the agent
+fills in the remaining fields.
+
 ## Required fields
 
 - `mode`: review | diff | module | kill | concern

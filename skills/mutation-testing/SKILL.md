@@ -43,10 +43,11 @@ Inspect the repository first. Do not assume a tool.
 
 ## Step 2 — Run externally; install nothing into the repository
 
-This skill runs mutation testing from an external script. It must not add
+Run mutation testing from outside the project (no runner script is bundled
+yet; invoke the tool directly). This skill must not add
 dependencies, plugins, or config files to the target repository.
 
-- **Pinned version:** the script declares the exact tool version, so results
+- **Pinned version:** the command declares the exact tool version, so results
   are comparable over time. Never run an unpinned "latest".
 - **Cache outside the project:** download the tool once into a user-level
   cache and reuse it; reports and caches live outside the repo too.
@@ -87,6 +88,8 @@ baselines (nightly/weekly), not per-change checks.
   for a small PR. When the tool cannot scope truly, filter its report to
   mutants inside the changed ranges and **recompute the diff score**:
   detected = killed + timeout; undetected = survived + no coverage.
+  For PIT, run `scripts/normalise_pit_report.py`, then
+  `scripts/diff_score.py`.
   Report the diff score as the PR number; label any broader score as such.
 - Estimate cost before running (mutants × relevant-test time). If it blows
   the budget, narrow scope before adding parallelism, and ask.

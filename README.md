@@ -28,29 +28,43 @@ Every skill in this repo starts from the pyramid:
 |---|---|---|
 | Unit / mutation | Do my assertions actually catch broken logic? | `mutation-testing` |
 | Contract | Will provider and consumer still agree after this change? | `contract-testing` |
-| Integration / E2E | Does the user journey survive real dependencies? | `e2e-planning` |
-| Load | Where does it break first under pressure? | `load-planning` |
-| Chaos | What happens when a dependency lies, lags, or dies? | `chaos-planning` |
-
-Refinement skills per test type turn a raw task ("test the checkout") into a scoped,
-layer-aware test plan with explicit risks, data needs, and exit criteria.
+| Integration / E2E | Does the user journey survive real dependencies? | `e2e-planning` (planned) |
+| Load | Where does it break first under pressure? | `load-planning` (planned) |
+| Chaos | What happens when a dependency lies, lags, or dies? | `chaos-planning` (planned) |
 
 ## Skills
 
-- **mutation-testing** — run PIT on a PR, branch, or class; AI triages surviving
-  mutants and proposes manual mutants where tools fall short.
-- **contract-testing** — implement consumer-driven contract tests for HTTP APIs and
-  events, with breaking-change checks in CI.
-- **chaos-planning** — design chaos experiments for distributed flows: latency,
-  partial outages, duplicate deliveries, clock skew.
-- **load-planning** — load test strategy following the pyramid: what to load, what
-  to mock, and which signals matter beyond response time.
-- **e2e-planning** — journey-level scenarios that stay few, stable, and valuable.
+Available:
+
+- **mutation-testing**: scope PIT or another tool to a diff, triage surviving
+  mutants and propose manual mutants where tools fall short.
+- **contract-testing**: consumer-driven contract testing for HTTP APIs and
+  events, with breaking-change checks.
+
+Planned: `chaos-planning`, `load-planning`, `e2e-planning` and refinement
+skills per test type.
+
+## Usage
+
+Copy a folder from `skills/` into your agent's skills directory (for Claude
+Code, `.claude/skills/` in your project), then ask for the task, for example:
+"run mutation testing on this PR".
 
 ## Demo
 
-`demo/` contains a fictional payments API (no real company data) with planted bugs,
-showing how contract and mutation testing catch defects that E2E misses.
+Fictional payment examples (no real company data) for mutation testing:
+
+```bash
+python -m pip install pytest
+python demo/manual-mutation/run_mutants.py
+mvn -f demo/pit-payment-example/pom.xml test-compile org.pitest:pitest-maven:mutationCoverage
+```
+
+## Tests
+
+```bash
+python -m unittest discover -s tests
+```
 
 ## Status
 

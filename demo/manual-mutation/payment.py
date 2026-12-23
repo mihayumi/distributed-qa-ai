@@ -7,7 +7,10 @@ class PaymentService:
         if amount_cents <= 0:
             raise ValueError("amount must be positive")
         if idempotency_key in self.seen_keys:
-            return self.seen_keys[idempotency_key]
+            receipt = self.seen_keys[idempotency_key]
+            if receipt["amount"] != amount_cents:
+                raise ValueError("idempotency key reused with another amount")
+            return receipt
         if amount_cents > self.balance:
             raise ValueError("insufficient funds")
         self.balance -= amount_cents
