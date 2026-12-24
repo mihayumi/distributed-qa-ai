@@ -268,7 +268,7 @@ reserve(seatId, key);</pre>
       <button data-mutant="survived" aria-pressed="false">Chave só por usuário</button>
       <button data-mutant="equiv" aria-pressed="false">Trocar comentário</button>
     </div>
-    <div class="lab-verdict killed" id="lab-verdict"><b>Morto ✓</b><span id="lab-text">O teste de retry com a mesma chave fica vermelho: sem o check, a segunda chamada cobra de novo. É esse o trabalho de um teste-testemunha.</span></div>
+    <div class="lab-verdict killed" id="lab-verdict"><b>Morto ✓</b><span id="lab-text">O teste de retry com a mesma chave fica vermelho: sem o check, a segunda chamada reserva de novo. É esse o trabalho de um teste-testemunha.</span></div>
     <p class="lab-note">Nenhum operador clássico inventa “chave escopada errado”. Mutante de domínio, sim — é aí que mora o diferencial.</p>
   </div>
 </div>
@@ -621,7 +621,7 @@ var LAB = {
   killed: {
     code: '<span class="cm">// reserva com idempotência</span>\n<span class="del">if (repo.exists(idempotencyKey)) {\n  return repo.result(idempotencyKey);\n}</span>\nreserve(seatId, key);',
     label: 'Morto ✓', cls: 'killed',
-    text: 'O teste de retry com a mesma chave fica vermelho: sem o check, a segunda chamada cobra de novo. É esse o trabalho de um teste-testemunha.'
+    text: 'O teste de retry com a mesma chave fica vermelho: sem o check, a segunda chamada reserva de novo. É esse o trabalho de um teste-testemunha.'
   },
   survived: {
     code: '<span class="cm">// reserva com idempotência</span>\nif (repo.exists(<span class="del">accountId + key</span> <span class="add">userId</span>)) {\n  return repo.result(idempotencyKey);\n}\nreserve(seatId, key);',
