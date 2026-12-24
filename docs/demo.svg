@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="330" viewBox="0 0 820 330" role="img" aria-label="Mutation demo: a surviving mutant killed by a boundary test">
+<rect width="820" height="330" fill="#161820"/>
+<style>
+text{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:22px}
+.t{font-size:24px;font-weight:700;fill:#e8eaf0}
+g{opacity:0;animation:show 7.8s infinite}
+.f1{animation-delay:0s}.f2{animation-delay:1.4s}.f3{animation-delay:3.6s}.f4{animation-delay:5.4s}
+@keyframes show{0%{opacity:1}17%{opacity:1}18%{opacity:0}100%{opacity:0}}
+.f2{animation-name:show2}@keyframes show2{0%{opacity:1}27%{opacity:1}28%{opacity:0}100%{opacity:0}}
+.f3{animation-name:show3}@keyframes show3{0%{opacity:1}22%{opacity:1}23%{opacity:0}100%{opacity:0}}
+.f4{animation-name:show4}@keyframes show4{0%{opacity:1}30%{opacity:1}31%{opacity:0}100%{opacity:0}}
+</style>
+<g class="f1">
+<text x="36" y="54" class="t">1. All tests pass</text>
+<text x="36" y="114" fill="#969bad">$ npm test</text>
+<text x="36" y="152" fill="#50dc8c">Tests  4 passed (4)</text>
+</g>
+<g class="f2">
+<text x="36" y="54" class="t">2. But would they notice a bug?</text>
+<text x="36" y="114" fill="#969bad">$ npm run mutation</text>
+<text x="36" y="152" fill="#ff6e6e">[Survived] EqualityOperator</text>
+<text x="36" y="190" fill="#969bad">src/password.ts:3</text>
+<text x="36" y="228" fill="#ff6e6e">- return password.length &gt;= 8;</text>
+<text x="36" y="266" fill="#50dc8c">+ return password.length &gt; 8;</text>
+<text x="36" y="304" fill="#e8eaf0">24 killed, 1 survived  (96%, example)</text>
+</g>
+<g class="f3">
+<text x="36" y="54" class="t">3. Add the missing boundary test</text>
+<text x="36" y="114" fill="#50dc8c">it("accepts exactly 8 characters")</text>
+<text x="36" y="152" fill="#50dc8c">  validPassword("12345678") -&gt; true</text>
+</g>
+<g class="f4">
+<text x="36" y="54" class="t">4. The mutant is killed</text>
+<text x="36" y="114" fill="#969bad">$ npm test</text>
+<text x="36" y="152" fill="#50dc8c">Tests  5 passed (5)</text>
+<text x="36" y="190" fill="#969bad">$ npm run mutation</text>
+<text x="36" y="228" fill="#50dc8c">25 killed, 0 survived  (100%, example)</text>
+</g>
+</svg>

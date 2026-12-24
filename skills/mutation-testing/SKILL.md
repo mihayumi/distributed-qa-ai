@@ -1,6 +1,6 @@
 ---
 name: mutation-testing
-description: Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or fintech domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.
+description: Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.
 ---
 
 # Mutation Testing
@@ -24,7 +24,7 @@ Pick one mode per request; state it before running anything.
 - **module** — scoped audit of a class/package for depth or a baseline.
 - **kill** — write or strengthen witness tests for triaged survivors, with
   red-on-mutant / green-on-original proof for each.
-- **concern** — the user states a worry in plain words ("duplicate charge on
+- **concern** — the user states a worry in plain words ("duplicate reserve on
   retry"); generate a few targeted mutants and their witnesses. Strict
   budget; filter mechanically before running tests.
 
@@ -123,7 +123,7 @@ every surviving mutant:
   reason and confidence (high/medium/low); never silently remove it from
   the denominator. Mark equivalents in the normalised JSON with status
   `Equivalent` so both scores are reported. Low confidence in
-  money-moving logic needs human confirmation.
+  critical domain logic needs human confirmation.
 - **Dead code / untestable seam** — the survivor is a design smell. Recommend
   the refactor or seam instead of more tests.
 - **Noise / accepted risk** — logging, formatting, defensive branches.
@@ -132,16 +132,16 @@ every surviving mutant:
 Rank real gaps by domain criticality × proximity to the change × operator
 lethality, and present a capped working list. For each survivor give: the
 mutant diff, a plain-language fault story ("if this guard disappeared, a
-retried payment would charge twice"), a witness-test sketch, and the pyramid
+retried request would reserve twice"), a witness-test sketch, and the pyramid
 level where that witness belongs.
 
-A surviving mutant in money-moving logic is a finding, not a statistic.
+A surviving mutant in critical domain logic is a finding, not a statistic.
 
 ## Step 5 — Manual and domain mutants
 
 Where the tool has no operator — business rules, ordering, idempotency,
 retries, state machines, reconciliation — design mutants by hand or with the
-model. Load `references/domain-mutants-fintech.md` for the catalogue; each
+model. Load `references/domain-mutants.md` for the catalogue; each
 mutant falsifies one claim and names the witness that should kill it.
 
 Rules that make manual mutation credible:

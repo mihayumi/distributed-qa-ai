@@ -1,6 +1,6 @@
 [
   {
-    "mutant": "control: debit removed",
+    "mutant": "control: deduction removed",
     "status": "Killed"
   },
   {
@@ -8,19 +8,19 @@
     "status": "Killed"
   },
   {
-    "mutant": "balance guard removed",
+    "mutant": "remaining-seats guard removed",
     "status": "Killed"
   },
   {
-    "mutant": "balance boundary: > becomes >=",
+    "mutant": "remaining-seats boundary: > becomes >=",
     "status": "Killed"
   },
   {
-    "mutant": "positive-amount guard removed",
+    "mutant": "positive-quantity guard removed",
     "status": "Killed"
   },
   {
-    "mutant": "receipt amount zeroed on return",
+    "mutant": "confirmation quantity zeroed on return",
     "status": "Survived"
   }
 ]

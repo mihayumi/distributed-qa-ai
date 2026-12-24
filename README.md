@@ -20,7 +20,7 @@ npx skills add mihayumi/distributed-qa-ai
 
 Then ask your agent: "do the tests in this PR really catch bugs?"
 
-![Stryker finds a boundary gap, a new test closes it](docs/demo.gif)
+![Stryker finds a boundary gap, a new test closes it](docs/demo.svg)
 
 ## The problem
 
@@ -66,9 +66,9 @@ externally with a pinned version — nothing is installed into your repository.
 
 From the TypeScript demo: every test passes, yet one mutant survives.
 
-> **Survivor**: `src/payment.ts:19`, `>` changed to `>=` in the balance check.
-> Fault story: a customer could not spend the exact available balance, and no
-> test would notice. Witness: charge exactly the balance and expect zero left.
+> **Survivor**: `src/reservation.ts:19`, `>` changed to `>=` in the remaining-seats check.
+> Fault story: a customer could not reserve exactly the remaining seats, and no
+> test would notice. Witness: reserve exactly the remaining seats and expect zero left.
 
 Survivors are reported as review findings with a fault story and the cheapest
 witness test, not as a score to chase.
@@ -83,7 +83,7 @@ witness test, not as a score to chase.
 
 ## Demo
 
-Fictional payment examples (no real company data) for mutation testing. For TypeScript, see
+Fictional reservation examples (no real company data) for mutation testing. For TypeScript, see
 [demo/stryker-payment-example](demo/stryker-payment-example/README.md).
 
 ```bash

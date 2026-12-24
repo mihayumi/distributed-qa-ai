@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="330" viewBox="0 0 820 330">
+<rect width="820" height="330" fill="#161820"/>
+<style>text{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:22px}.t{font-size:24px;font-weight:700;fill:#e8eaf0}</style>
+<g class="f2">
+<text x="36" y="54" class="t">2. But would they notice a bug?</text>
+<text x="36" y="114" fill="#969bad">$ npm run mutation</text>
+<text x="36" y="152" fill="#ff6e6e">[Survived] EqualityOperator</text>
+<text x="36" y="190" fill="#969bad">src/password.ts:3</text>
+<text x="36" y="228" fill="#ff6e6e">- return password.length &gt;= 8;</text>
+<text x="36" y="266" fill="#50dc8c">+ return password.length &gt; 8;</text>
+<text x="36" y="304" fill="#e8eaf0">24 killed, 1 survived  (96%, example)</text>
+</g>
+</svg>

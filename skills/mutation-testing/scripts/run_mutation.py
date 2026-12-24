@@ -29,14 +29,14 @@ witness red = Killed, witness green = Survived.
 
 Examples:
   run_mutation.py --project . --tool pit --out /tmp/mut-out \\
-      --target-classes "com.example.payment.ChargeService" \\
-      --target-tests "com.example.payment.ChargeServiceTest" --dry-run
+      --target-classes "com.example.reserve.ReservationService" \\
+      --target-tests "com.example.reserve.ReservationServiceTest" --dry-run
   run_mutation.py --project . --tool stryker --out /tmp/mut-out \
-      --test-runner vitest --mutate "src/payment.ts:9-27" \
-      --test-files "src/payment.test.ts" --dry-run
+      --test-runner vitest --mutate "src/reservation.ts:9-27" \
+      --test-files "src/reservation.test.ts" --dry-run
   run_mutation.py --project . --tool manual --out /tmp/mut-out \\
-      --file src/pay.py --find "amount > balance" \\
-      --replace "amount >= balance" --claim "exact-balance charge" \\
+      --file src/reservation.py --find "quantity > remaining" \\
+      --replace "quantity >= remaining" --claim "exact-remaining reservation" \\
       --witness "python -m pytest -q tests/test_pay.py"
 
 Exit codes: 0 run completed (survivors are findings, not failures),

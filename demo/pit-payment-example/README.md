@@ -1,6 +1,6 @@
-# PIT payment example (fictional)
+# PIT reservation example (fictional)
 
-A tiny fictional payment service to prove the mutation-testing skill pipeline:
+A tiny fictional reservation service to prove the mutation-testing skill pipeline:
 PIT report -> normaliser -> diff-true score.
 
 ## Run

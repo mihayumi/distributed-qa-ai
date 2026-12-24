@@ -19,12 +19,12 @@ from run_mutation import (  # noqa: E402
 def make_project(root):
     project = Path(root, "project")
     (project / "src").mkdir(parents=True)
-    (project / "src" / "pay.py").write_text(
-        "def can_charge(amount, balance):\n    return amount <= balance\n")
-    (project / "test_pay.py").write_text(
-        "from src.pay import can_charge\n"
-        "assert can_charge(100, 100)\n"
-        "assert not can_charge(101, 100)\n")
+    (project / "src" / "reservation.py").write_text(
+        "def can_reserve(quantity, remaining):\n    return quantity <= remaining\n")
+    (project / "test_reservation.py").write_text(
+        "from src.reservation import can_reserve\n"
+        "assert can_reserve(100, 100)\n"
+        "assert not can_reserve(101, 100)\n")
     for excluded in (".git", "node_modules", "target", "build", "reports",
                      ".claude", ".agents"):
         folder = project / excluded
@@ -33,7 +33,7 @@ def make_project(root):
     return project
 
 
-WITNESS = f"{sys.executable} test_pay.py"
+WITNESS = f"{sys.executable} test_reservation.py"
 
 
 class CopyTest(unittest.TestCase):
@@ -44,7 +44,7 @@ class CopyTest(unittest.TestCase):
             for excluded in (".git", "node_modules", "target", "build", "reports",
                      ".claude", ".agents"):
                 self.assertFalse((dest / excluded).exists(), excluded)
-            self.assertTrue((dest / "src" / "pay.py").is_file())
+            self.assertTrue((dest / "src" / "reservation.py").is_file())
             self.assertTrue((project / "node_modules" / "junk.txt").is_file())
 
 
@@ -83,8 +83,8 @@ class DryRunTest(unittest.TestCase):
             rerun = skip_install = skip_tool_install = False
             ignore_scripts = True
             test_runner = "vitest"
-            mutate = ["src/payment.ts:9-27", "src/refund.ts"]
-            test_files = ["src/payment.test.ts,src/refund.test.ts"]
+            mutate = ["src/reservation.ts:9-27", "src/cancel.ts"]
+            test_files = ["src/reservation.test.ts,src/cancel.test.ts"]
             ignore_patterns = ["docs,examples"]
             concurrency = 2
         plan = build_plan(Args())
@@ -92,14 +92,14 @@ class DryRunTest(unittest.TestCase):
                       plan["tool_install_command"])
         self.assertTrue(plan["install_command"].endswith("--ignore-scripts"))
         self.assertIn("--testRunner vitest", plan["mutation_command"])
-        self.assertIn("--mutate src/payment.ts:9-27,src/refund.ts",
+        self.assertIn("--mutate src/reservation.ts:9-27,src/cancel.ts",
                       plan["mutation_command"])
-        self.assertIn("--testFiles src/payment.test.ts,src/refund.test.ts",
+        self.assertIn("--testFiles src/reservation.test.ts,src/cancel.test.ts",
                       plan["mutation_command"])
         self.assertIn("--ignorePatterns .claude,.agents,docs,examples",
                       plan["mutation_command"])
         self.assertIn("--concurrency 2", plan["mutation_command"])
-        self.assertEqual(["src/payment.ts:9-27", "src/refund.ts"],
+        self.assertEqual(["src/reservation.ts:9-27", "src/cancel.ts"],
                          plan["stryker"]["mutate"])
 
     def test_skip_install_omits_install_command(self):
@@ -126,9 +126,9 @@ class ManualTest(unittest.TestCase):
         buffer = io.StringIO()
         with redirect_stdout(buffer):
             code = main(["--project", str(project), "--tool", "manual",
-                         "--out", str(out), "--file", "src/pay.py",
+                         "--out", str(out), "--file", "src/reservation.py",
                          "--find", find, "--replace", replace,
-                         "--claim", "exact-balance charge allowed",
+                         "--claim", "exact-remaining reservation allowed",
                          "--witness", WITNESS])
         result = json.loads((out / "result.json").read_text())
         return code, result, project
@@ -136,32 +136,32 @@ class ManualTest(unittest.TestCase):
     def test_boundary_mutant_is_killed_and_restored(self):
         with tempfile.TemporaryDirectory() as tmp:
             code, result, project = self.run_manual(
-                tmp, "amount <= balance", "amount < balance")
+                tmp, "quantity <= remaining", "quantity < remaining")
             self.assertEqual(0, code)
             self.assertEqual("Killed", result["manual"]["verdict"])
             self.assertTrue(result["manual"]["restored"])
             self.assertTrue(result["preflight"]["passed"])
-            self.assertIn("amount <= balance",
-                          (project / "src" / "pay.py").read_text())
+            self.assertIn("quantity <= remaining",
+                          (project / "src" / "reservation.py").read_text())
 
     def test_unwitnessed_mutant_survives(self):
         with tempfile.TemporaryDirectory() as tmp:
             code, result, _ = self.run_manual(
-                tmp, "return amount <= balance",
-                "return amount <= balance or amount == 0")
+                tmp, "return quantity <= remaining",
+                "return quantity <= remaining or quantity == 0")
             self.assertEqual(0, code)
             self.assertEqual("Survived", result["manual"]["verdict"])
 
     def test_find_must_occur_once(self):
         with tempfile.TemporaryDirectory() as tmp:
-            code, result, _ = self.run_manual(tmp, "amount", "amt")
+            code, result, _ = self.run_manual(tmp, "quantity", "qty")
             self.assertEqual(4, code)
             self.assertTrue(any("exactly once" in n for n in result["notes"]))
 
     def test_result_json_shape(self):
         with tempfile.TemporaryDirectory() as tmp:
             _, result, _ = self.run_manual(
-                tmp, "amount <= balance", "amount < balance")
+                tmp, "quantity <= remaining", "quantity < remaining")
             for key in ("schema_version", "tool", "version", "project",
                         "started_at", "finished_at", "preflight", "counts",
                         "diff", "unstable_note", "notes", "original_modified"):
@@ -201,7 +201,7 @@ ALL_MANAGERS_PRESENT = mock.patch.object(
 class PitScopeTest(unittest.TestCase):
     POM = ('<project xmlns="http://maven.apache.org/POM/4.0.0">'
            "<modelVersion>4.0.0</modelVersion>"
-           "<groupId>com.example</groupId><artifactId>payment</artifactId>"
+           "<groupId>com.example</groupId><artifactId>reservation</artifactId>"
            "<version>1.0.0</version><dependencies><dependency>"
            "<groupId>org.junit.jupiter</groupId>"
            "<artifactId>junit-jupiter</artifactId><version>5.11.0</version>"
@@ -214,15 +214,15 @@ class PitScopeTest(unittest.TestCase):
             (project / "pom.xml").write_text(self.POM)
             plan = build_plan(make_args(
                 project, "pit",
-                target_classes=["com.example.payment.ChargeService,"
-                                "com.example.payment.RefundService"],
-                target_tests=["com.example.payment.ChargeServiceTest"]))
+                target_classes=["com.example.reserve.ReservationService,"
+                                "com.example.reserve.CancelService"],
+                target_tests=["com.example.reserve.ReservationServiceTest"]))
             self.assertIn(
-                "-DtargetClasses=com.example.payment.ChargeService,"
-                "com.example.payment.RefundService",
+                "-DtargetClasses=com.example.reserve.ReservationService,"
+                "com.example.reserve.CancelService",
                 plan["mutation_command"])
             self.assertIn(
-                "-DtargetTests=com.example.payment.ChargeServiceTest",
+                "-DtargetTests=com.example.reserve.ReservationServiceTest",
                 plan["mutation_command"])
             self.assertEqual("1.17.4", plan["pit"]["version"])
             self.assertTrue(plan["pit"]["junit5"]["detected"])
@@ -389,7 +389,7 @@ class SummariseTest(unittest.TestCase):
         self.assertEqual(0.5, summary["diff"]["diff_score"])
 
     def test_stryker_normalise(self):
-        report = {"files": {"src/pay.ts": {"mutants": [
+        report = {"files": {"src/reservation.ts": {"mutants": [
             {"status": "Killed", "mutatorName": "EqualityOperator",
              "location": {"start": {"line": 19}}},
             {"status": "Survived", "mutatorName": "ConditionalExpression",

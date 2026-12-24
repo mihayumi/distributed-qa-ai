@@ -16,7 +16,7 @@ Every surviving mutant lands in exactly one class:
 
 ## Ranking
 
-Rank real gaps by: domain criticality (money/auth/state first) × proximity to
+Rank real gaps by: domain criticality (critical-domain/auth/state first) × proximity to
 the change (changed line > touched file > elsewhere) × operator lethality
 (conditionals and return values outrank statement deletion). Present a
 capped list — roughly the top 7–15 — each with mutant diff, fault story,
@@ -37,14 +37,14 @@ Most equivalents are trivial. Before any model judgement, strip and compare:
 
 Only then classify the remainder with the model, outputting a probability
 and a one-line reason per mutant. High-confidence equivalents are bucketed
-separately; low-confidence ones and anything in money-moving logic go to a
+separately; low-confidence ones and anything in critical domain logic go to a
 human adjudication queue. Never silently delete equivalents from the
 denominator — report score with and without them, labelled.
 
 ## Thresholds without gaming
 
 - No universal percentage. Use a ratchet: no regression on changed code.
-- Tier targets: money/auth/state-machine code high; glue and generated code
+- Tier targets: critical-domain/auth/state-machine code high; glue and generated code
   excluded with reasons.
 - Suppression budget: every exclusion has a reason and an expiry; expired
   suppressions resurface.

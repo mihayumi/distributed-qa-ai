@@ -8,16 +8,16 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 MUTANTS = [
-    ("control: debit removed", "self.balance -= amount_cents", "pass", "Killed"),
+    ("control: deduction removed", "self.remaining -= seats", "pass", "Killed"),
     ("idempotency check dropped", "if idempotency_key in self.seen_keys:", "if False:", "Killed"),
-    ("balance guard removed", 'raise ValueError("insufficient funds")', "pass", "Killed"),
-    ("balance boundary: > becomes >=", "amount_cents > self.balance", "amount_cents >= self.balance", "Killed"),
-    ("positive-amount guard removed", 'raise ValueError("amount must be positive")', "pass", "Killed"),
-    # Deliberate gap: no test asserts the amount on a first receipt.
+    ("remaining-seats guard removed", 'raise ValueError("not enough seats")', "pass", "Killed"),
+    ("remaining-seats boundary: > becomes >=", "seats > self.remaining", "seats >= self.remaining", "Killed"),
+    ("positive-quantity guard removed", 'raise ValueError("quantity must be positive")', "pass", "Killed"),
+    # Deliberate gap: no test asserts the quantity on a first confirmation.
     (
-        "receipt amount zeroed on return",
-        "self.seen_keys[idempotency_key] = receipt\n        return receipt",
-        'self.seen_keys[idempotency_key] = receipt\n        return {**receipt, "amount": 0}',
+        "confirmation quantity zeroed on return",
+        "self.seen_keys[idempotency_key] = confirmation\n        return confirmation",
+        'self.seen_keys[idempotency_key] = confirmation\n        return {**confirmation, "quantity": 0}',
         "Survived",
     ),
 ]
@@ -25,14 +25,14 @@ MUTANTS = [
 
 def run_tests(source):
     with tempfile.TemporaryDirectory() as tmp:
-        shutil.copy(HERE / "test_payment.py", tmp)
-        Path(tmp, "payment.py").write_text(source, encoding="utf-8")
+        shutil.copy(HERE / "test_reservation.py", tmp)
+        Path(tmp, "reservation.py").write_text(source, encoding="utf-8")
         command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", tmp]
         return subprocess.run(command, capture_output=True).returncode
 
 
 def main():
-    original = (HERE / "payment.py").read_text(encoding="utf-8")
+    original = (HERE / "reservation.py").read_text(encoding="utf-8")
     if run_tests(original) != 0:
         sys.exit("error: the suite must be green before mutating (is pytest installed?)")
     report, unexpected = [], []

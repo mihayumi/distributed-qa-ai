@@ -27,7 +27,7 @@ in industry and in the literature:
   apply/revert discipline.
 
 The gap I found: public mutation skills are mostly generic recipes. None
-combined fintech domain mutants, diff-true scoring, equivalent-mutant
+combined domain mutants, diff-true scoring, equivalent-mutant
 classification and a verified kill loop in one AI-agnostic skill.
 
 ## The design decisions
@@ -48,7 +48,7 @@ classification and a verified kill loop in one AI-agnostic skill.
 
 ## How it was validated
 
-- Fictional payment demos for Java (PIT) and TypeScript (StrykerJS), run in
+- Fictional reservation demos for Java (PIT) and TypeScript (StrykerJS), run in
   CI on every push.
 - Script tests for the report normaliser and diff scorer.
 - Eval scenarios checking that an agent actually follows the skill:

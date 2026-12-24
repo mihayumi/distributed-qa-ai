@@ -3,35 +3,35 @@ package com.example.pay;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Fictional payment service for the mutation-testing demo. No real money. */
+/** Fictional reservation service for the mutation-testing demo. No real data. */
 public class PaymentService {
-    private long balanceCents = 100_000;
-    private final Map<String, Receipt> seenKeys = new HashMap<>();
-    private int charges = 0;
+    private long remainingSeats = 100_000;
+    private final Map<String, Confirmation> seenKeys = new HashMap<>();
+    private int reservations = 0;
 
-    public record Receipt(long amountCents, long balanceCents) {}
+    public record Confirmation(long seats, long remainingSeats) {}
 
-    public Receipt charge(long amountCents, String idempotencyKey) {
-        if (amountCents <= 0) {
-            throw new IllegalArgumentException("amount must be positive");
+    public Confirmation reserve(long seats, String idempotencyKey) {
+        if (seats <= 0) {
+            throw new IllegalArgumentException("quantity must be positive");
         }
         if (seenKeys.containsKey(idempotencyKey)) {
-            Receipt previous = seenKeys.get(idempotencyKey);
-            if (previous.amountCents() != amountCents) {
-                throw new IllegalStateException("idempotency key reused with another amount");
+            Confirmation previous = seenKeys.get(idempotencyKey);
+            if (previous.seats() != seats) {
+                throw new IllegalStateException("idempotency key reused with another quantity");
             }
             return previous;
         }
-        if (amountCents > balanceCents) {
-            throw new IllegalArgumentException("insufficient funds");
+        if (seats > remainingSeats) {
+            throw new IllegalArgumentException("not enough seats");
         }
-        balanceCents -= amountCents;
-        charges++;
-        Receipt receipt = new Receipt(amountCents, balanceCents);
-        seenKeys.put(idempotencyKey, receipt);
-        return receipt;
+        remainingSeats -= seats;
+        reservations++;
+        Confirmation confirmation = new Confirmation(seats, remainingSeats);
+        seenKeys.put(idempotencyKey, confirmation);
+        return confirmation;
     }
 
-    public int charges() { return charges; }
-    public long balanceCents() { return balanceCents; }
+    public int reservations() { return reservations; }
+    public long remainingSeats() { return remainingSeats; }
 }

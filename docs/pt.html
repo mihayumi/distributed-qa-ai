@@ -264,7 +264,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offse
 <meta property="og:title" content="Teste mutante com IA — distributed-qa-ai">
 <meta property="og:description" content="Seus testes passam. Eles perceberiam se o código estivesse errado? Skill de teste de mutação escopada no diff para agentes de IA, por Michelee Ayumi Murai.">
 <meta property="og:url" content="https://mihayumi.github.io/distributed-qa-ai/pt.html">
-<meta property="og:image" content="https://mihayumi.github.io/distributed-qa-ai/og.png">
+<meta property="og:image" content="https://mihayumi.github.io/distributed-qa-ai/og.svg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/svg+xml" href="logo.svg">
 </head>
@@ -285,16 +285,16 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offse
 <ul class="trust"><li>PIT + StrykerJS verificados em CI</li><li>Licença MIT</li><li>Agnóstica a IA · formato aberto Agent Skills</li></ul>
 <div class="author-row"><img src="https://github.com/mihayumi.png" alt="Michelee Ayumi Murai" width="38" height="38"><div class="who"><strong>Michelee Ayumi Murai</strong><a href="https://www.linkedin.com/in/michelee-ayumi-murai/" aria-label="LinkedIn de Michelee Ayumi Murai" title="LinkedIn" style="display:inline-flex;vertical-align:middle;margin-left:8px"><svg width="26" height="26" viewBox="0 0 24 24" fill="#0a66c2" aria-hidden="true"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.47-.9 1.63-1.85 3.36-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.72v20.55C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.72C24 .77 23.2 0 22.22 0z"/></svg></a><a href="https://www.instagram.com/alem.do.teste" aria-label="Instagram @alem.do.teste" title="@alem.do.teste" style="display:inline-flex;vertical-align:middle;margin-left:6px"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="igg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".35" stop-color="#fa7e1e"/><stop offset=".65" stop-color="#d62976"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect width="24" height="24" rx="6" fill="url(#igg)"/><rect x="4.5" y="4.5" width="15" height="15" rx="4.5" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="3.6" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="17.2" cy="6.8" r="1.3" fill="#fff"/></svg></a><br><span>Engenheira de QA Sênior · projeto pessoal, exemplos fictícios</span></div></div>
 </div>
-<figure class="gif-card"><figcaption><span>demo · sobrevivente → teste de fronteira → morto</span><span>demo.gif</span></figcaption><img src="demo.gif" alt="Demo de mutação: mutante sobrevivente morto por teste de fronteira"></figure>
+<figure class="gif-card"><figcaption><span>demo · sobrevivente → teste de fronteira → morto</span><span>demo.svg</span></figcaption><img src="demo.svg" alt="Demo de mutação: mutante sobrevivente morto por teste de fronteira"></figure>
 </div>
 <section class="skill-sec" id="skill">
 <h2 style="margin-top:0">A skill: mutation-testing</h2>
-<p><strong>Seus testes passam. Mas eles perceberiam se o código estivesse errado?</strong> Num exemplo de pagamento, todos os testes passavam — troquei <code>&gt;</code> por <code>&gt;=</code> na validação de saldo e eles continuaram passando: nenhum teste cobrava exatamente o valor disponível. É isso que o teste de mutação revela.</p>
-<ul><li><strong>Escopo no diff:</strong> muta só o código alterado e recalcula o score do PR — nada de rodar a suíte inteira contra milhares de mutantes.</li><li><strong>Triagem por risco:</strong> sobreviventes ranqueados por criticidade de domínio, com catálogo de mutantes fintech — dinheiro, idempotência, retries, reconciliação.</li><li><strong>Prova, não opinião:</strong> a skill pede e propõe, para cada achado, o teste testemunha que mataria o mutante — com prova vermelho no mutante e verde no original quando aplicado.</li><li><strong>Sem poluir seu repositório:</strong> roda fora do projeto, numa cópia temporária, com versão fixada, e não instala nada no seu repositório sem a sua aprovação.</li></ul>
+<p><strong>Seus testes passam. Mas eles perceberiam se o código estivesse errado?</strong> Num exemplo de senha, todos os testes passavam — troquei <code>&gt;=</code> por <code>&gt;</code> na validação de tamanho e eles continuaram passando: nenhum teste usava exatamente 8 caracteres. É isso que o teste de mutação revela.</p>
+<ul><li><strong>Escopo no diff:</strong> muta só o código alterado e recalcula o score do PR — nada de rodar a suíte inteira contra milhares de mutantes.</li><li><strong>Triagem por risco:</strong> sobreviventes ranqueados por criticidade de domínio, com catálogo de mutantes de domínio — quantidades, idempotência, retries, consistência.</li><li><strong>Prova, não opinião:</strong> a skill pede e propõe, para cada achado, o teste testemunha que mataria o mutante — com prova vermelho no mutante e verde no original quando aplicado.</li><li><strong>Sem poluir seu repositório:</strong> roda fora do projeto, numa cópia temporária, com versão fixada, e não instala nada no seu repositório sem a sua aprovação.</li></ul>
 
 </section>
 <p class="stamp" style="margin:26px 0 0">Pesquisa de 22 dez 2026 · fontes citadas em cada número — <span class="badge v">verificado</span> = dito pela fonte, <span class="badge i">inferência</span> = síntese para a skill</p>
-<div class="research-intro"><div><p class="lede">Skills públicas de mutation testing já existem aos montes — quase todas são a receita genérica “instala a ferramenta, roda, lê o score, tria sobreviventes”. <strong>Nenhuma das skills amostradas combina mutantes de domínio fintech, mutação manual por claim, score verdadeiro do diff, classificador de equivalentes e loop de kill verificado sem poluir o repositório.</strong> Essa combinação é o diferencial desta skill. <span class="badge i">inferência</span></p>
+<div class="research-intro"><div><p class="lede">Skills públicas de mutation testing já existem aos montes — quase todas são a receita genérica “instala a ferramenta, roda, lê o score, tria sobreviventes”. <strong>Nenhuma das skills amostradas combina mutantes de domínio, mutação manual por claim, score verdadeiro do diff, classificador de equivalentes e loop de kill verificado sem poluir o repositório.</strong> Essa combinação é o diferencial desta skill. <span class="badge i">inferência</span></p>
     <div class="thesis">“The test pyramid decides where AI belongs.”<small>A IA propõe mutantes e testes no nível mais barato capaz de testemunhar a falha; níveis caros recebem poucos mutantes, só por claim.</small></div>
     <div class="verdict">
       <span class="chip"><span class="dot g"></span>1 skill genérica + adaptadores por linguagem</span>
@@ -302,11 +302,11 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offse
       <span class="chip"><span class="dot b"></span>Agnóstica a IA: formato aberto Agent Skills</span>
     </div></div><div class="lab" aria-label="Exemplo ilustrativo de mutantes">
     <div class="lab-head"><span>mutant-lab · exemplo ilustrativo</span><span class="live">● rodando testes</span></div>
-    <pre id="lab-code"><span class="cm">// cobrança com idempotência</span>
+    <pre id="lab-code"><span class="cm">// reserva com idempotência</span>
 if (repo.exists(idempotencyKey)) {
   return repo.result(idempotencyKey);
 }
-charge(card, amount);</pre>
+reserve(seatId, key);</pre>
     <div class="lab-controls" role="group" aria-label="Escolher mutante">
       <button data-mutant="killed" aria-pressed="true">Remover o check da chave</button>
       <button data-mutant="survived" aria-pressed="false">Chave só por usuário</button>
@@ -444,7 +444,7 @@ charge(card, amount);</pre>
   <div class="grid2">
     <div class="card"><h3>Exemplares verificados</h3>
       <ul class="tight">
-        <li>Guia de praticante (2026): escolha a função que você mais odiaria ver falhar (ex.: cobrança), tente mutantes de fronteira/condição/operação/remoção-de-salvaguarda/valor na mão — “quinze minutos dizem mais que qualquer percentual de cobertura”. Padrão de prompt com duas instruções-chave: <b>não modifique nenhum teste</b> e <b>reverta antes do próximo mutante</b>, conferindo <code>git status</code> limpo. <span class="src"><a href="https://slekens.dev/en/blog/unit-testing-with-ai-03-checking-them/">slekens.dev</a></span></li>
+        <li>Guia de praticante (2026): escolha a função que você mais odiaria ver falhar (ex.: reserva), tente mutantes de fronteira/condição/operação/remoção-de-salvaguarda/valor na mão — “quinze minutos dizem mais que qualquer percentual de cobertura”. Padrão de prompt com duas instruções-chave: <b>não modifique nenhum teste</b> e <b>reverta antes do próximo mutante</b>, conferindo <code>git status</code> limpo. <span class="src"><a href="https://slekens.dev/en/blog/unit-testing-with-ai-03-checking-them/">slekens.dev</a></span></li>
         <li><b>Mutantes por claim:</b> para cada claim do PR (“cache chaveado por tamanho <em>e</em> mtime”), o revisor escreve um mutante que a falsifica, mais um controle que sabidamente é pego — assim um verde prova que a suíte <em>consegue</em> ficar vermelha. Sobrevivente numa propriedade alegada = pedir mudança nomeando o teste-testemunha que falta. <span class="src"><a href="https://synapt.dev/blog/where-the-mutants-came-from/">synapt.dev</a></span></li>
         <li>A skill in-repo da <b>NVIDIA</b>: toda assertion nova mutation-testada, mutação confirmada mudando o valor observado antes de concluir, reverter e re-rodar o alvo inteiro.</li>
         <li>O agente da <b>Microsoft</b> institucionaliza mutação leve/mental como etapa de verificação.</li>
@@ -468,7 +468,7 @@ charge(card, amount);</pre>
 
 <!-- DOMINIO -->
 <section id="dominio">
-  <div class="sec-head"><span class="sec-num">05</span><h2>Catálogo de mutantes fintech — o IP central da skill</h2></div>
+  <div class="sec-head"><span class="sec-num">05</span><h2>Catálogo de mutantes de domínio — o IP central da skill</h2></div>
   <p class="sec-sub">Cada mutante é uma claim falsificável; pareie com o teste-testemunha que deveria matá-lo. Um mutante por claim, sempre com um controle, aplicado em worktree/cópia, nunca deixando mutante na árvore. Sobrevivente vira teste novo, equivalente/risco aceito documentado, ou cheiro de design (código morto, costura intestável) — nunca ignorado em silêncio. <span class="badge i">inferência — nenhuma skill amostrada tem isto</span></p>
   <div class="filters" id="domain-filters" role="group" aria-label="Categorias de mutantes"></div>
   <ul class="mutant-list" id="mutant-list"></ul>
@@ -503,7 +503,7 @@ charge(card, amount);</pre>
     <div class="flow-step"><span class="n">PASSO 5</span><h3>Prova vermelho/verde</h3><p>Testemunha falha no mutante, passa no original. Sem prova, sem kill.</p></div>
   </div>
   <div class="grid2">
-    <div class="card"><h3>Limiar sem gaming <span class="badge i">inferência</span></h3><p>Não existe % universal: a Atlassian usou 80% como alvo <em>de projeto</em> e ainda bateu em platô de design; os defaults do Stryker (high 80 / low 60) são faixas de cor, não verdade. Use: <b>catraca</b> (sem regressão no código alterado), alvos por tier (Tier A dinheiro/auth/máquina de estados alto; cola/gerado excluído), orçamento de supressão com motivo escrito + expiração, e reporte <b>sobreviventes por risco</b>, não só score. Sinais de Goodhart: teste sem assertion, tautologia, baixar limiar, excluir arquivo difícil, apagar caminho do sobrevivente.</p></div>
+    <div class="card"><h3>Limiar sem gaming <span class="badge i">inferência</span></h3><p>Não existe % universal: a Atlassian usou 80% como alvo <em>de projeto</em> e ainda bateu em platô de design; os defaults do Stryker (high 80 / low 60) são faixas de cor, não verdade. Use: <b>catraca</b> (sem regressão no código alterado), alvos por tier (Tier A domínio crítico/auth/máquina de estados alto; cola/gerado excluído), orçamento de supressão com motivo escrito + expiração, e reporte <b>sobreviventes por risco</b>, não só score. Sinais de Goodhart: teste sem assertion, tautologia, baixar limiar, excluir arquivo difícil, apagar caminho do sobrevivente.</p></div>
     <div class="card"><h3>Triagem de sobrevivente <span class="badge i">inferência</span></h3><p>Classifique cada um: caso de fronteira faltando / resultado ou efeito colateral não afirmado / sem cobertura / equivalente / código morto / costura intestável / risco aceito. Ranqueie por criticidade de domínio × proximidade da mudança × letalidade do operador. Cada item ganha: diff do mutante, história da falha em linguagem simples, esboço do teste-testemunha e <b>em que nível da pirâmide a testemunha mora</b>.</p></div>
     <div class="card"><h3>Cobertura ≠ mutação <span class="badge v">verificado</span></h3><p>Cobertura = executou; mutação = restringiu. O exemplo do MUTGEN: 100% de cobertura, 4% de mutation score. O agente da Microsoft gerou um pouco <em>menos</em> testes com cobertura igual e confiabilidade maior. A skill nunca apresenta ganho de cobertura como evidência de mutação.</p></div>
     <div class="card"><h3>Custo, flaky e saída padronizada</h3><p>Alavancas de CI: escopo, seleção de teste por mutante, paralelismo/sharding, cache com regra de invalidação, timeout por mutante, arquivos incrementais separados para rodada escopada vs. completa (para caches não se envenenarem). Flaky em quarentena fora do veredito; Timeout é “detectado, mas sinalizado”, não kill limpo; re-rode kill suspeito uma vez. Saída: JSON do report-schema quando possível + resumo normalizado pequeno (ferramenta+versão, escopo, base do diff, contagens por status, score do diff, top sobreviventes, equivalentes, supressões, runtime, custo) em Markdown para PR e JSON para máquina — sem o código-fonte embutido em nada público.</p></div>
@@ -529,7 +529,7 @@ charge(card, amount);</pre>
     </div>
     <div class="card"><h3>O gap: nenhuma das skills amostradas combina <span class="badge i">inferência</span></h3>
       <ul class="tight">
-        <li><b>(a)</b> mutantes de domínio fintech/distribuído;</li>
+        <li><b>(a)</b> mutantes de domínio de sistemas distribuídos;</li>
         <li><b>(b)</b> mutação manual aplicada por claim, com mutante-controle;</li>
         <li><b>(c)</b> score verdadeiro do diff + consciência da semântica de cache;</li>
         <li><b>(d)</b> classificador de equivalentes com pré-filtro mecânico;</li>
@@ -551,7 +551,7 @@ charge(card, amount);</pre>
       <pre class="tree" id="tree">mutation-testing/
   SKILL.md                  # workflow, modos, guardrails (&lt;500 linhas)
   references/
-    domain-mutants-fintech.md
+    domain-mutants.md
     triage-and-equivalents.md
     adapters/{jvm-pit,js-ts-stryker,dotnet-stryker,
               python-mutmut,rust-cargo,php-infection,
@@ -571,7 +571,7 @@ charge(card, amount);</pre>
       <div class="mode"><code>diff</code><p>Ferramenta no escopo do PR, com score recalculado só do diff e teto de sobreviventes exibidos.</p></div>
       <div class="mode"><code>module</code><p>Auditoria escopada de módulo (baseline noturno/semanal), nunca repo inteiro por PR.</p></div>
       <div class="mode"><code>kill</code><p>Loop verificado de escrita de teste: sobrevivente → testemunha → prova vermelho no mutante / verde no original.</p></div>
-      <div class="mode"><code>concern</code><p>ACH-lite, por último: usuária declara a preocupação (“cobrança duplicada no retry”), skill gera poucos mutantes + testemunhas, atrás de orçamento e filtro.</p></div>
+      <div class="mode"><code>concern</code><p>ACH-lite, por último: usuária declara a preocupação (“reserva duplicada no retry”), skill gera poucos mutantes + testemunhas, atrás de orçamento e filtro.</p></div>
       <p class="small">Todo modo: preflight (baseline verde, orçamento, escopo) → mutantes → filtro mecânico → triagem/ranking → testemunhas com prova → relatório normalizado. Código de produção é somente-leitura, exceto mutante manual aplicado em worktree com reversão garantida.</p>
     </div>
   </div>
@@ -661,17 +661,17 @@ charge(card, amount);</pre>
 // ---------- Lab interativo ----------
 var LAB = {
   killed: {
-    code: '<span class="cm">// cobrança com idempotência</span>\n<span class="del">if (repo.exists(idempotencyKey)) {\n  return repo.result(idempotencyKey);\n}</span>\ncharge(card, amount);',
+    code: '<span class="cm">// reserva com idempotência</span>\n<span class="del">if (repo.exists(idempotencyKey)) {\n  return repo.result(idempotencyKey);\n}</span>\nreserve(seatId, key);',
     label: 'Morto ✓', cls: 'killed',
     text: 'O teste de retry com a mesma chave fica vermelho: sem o check, a segunda chamada cobra de novo. É esse o trabalho de um teste-testemunha.'
   },
   survived: {
-    code: '<span class="cm">// cobrança com idempotência</span>\nif (repo.exists(<span class="del">merchantId + key</span> <span class="add">userId</span>)) {\n  return repo.result(idempotencyKey);\n}\ncharge(card, amount);',
+    code: '<span class="cm">// reserva com idempotência</span>\nif (repo.exists(<span class="del">accountId + key</span> <span class="add">userId</span>)) {\n  return repo.result(idempotencyKey);\n}\nreserve(seatId, key);',
     label: 'Sobreviveu ✗', cls: 'survived',
-    text: 'Nenhum operador clássico inventa este mutante — e nenhum teste atual o mata: falta a testemunha em que dois merchants reusam a mesma chave (ou o mesmo usuário paga em dois merchants). Sobrevivente de domínio = gap real, ranqueado no topo.'
+    text: 'Nenhum operador clássico inventa este mutante — e nenhum teste atual o mata: falta a testemunha em que duas contas reusam a mesma chave (ou o mesmo usuário reserva em dois merchants). Sobrevivente de domínio = gap real, ranqueado no topo.'
   },
   equiv: {
-    code: '<span class="cm">// cobrança com idempotência</span> <span class="add">// v2</span>\nif (repo.exists(idempotencyKey)) {\n  return repo.result(idempotencyKey);\n}\ncharge(card, amount);',
+    code: '<span class="cm">// reserva com idempotência</span> <span class="add">// v2</span>\nif (repo.exists(idempotencyKey)) {\n  return repo.result(idempotencyKey);\n}\nreserve(seatId, key);',
     label: 'Equivalente ≈', cls: 'equiv',
     text: 'Só o comentário mudou: nenhum teste pode matar este mutante. No ACH da Meta, 61% dos equivalentes diferiam só por comentário — por isso o pré-filtro mecânico vem antes de qualquer julgamento de LLM.'
   }
@@ -691,20 +691,20 @@ document.querySelectorAll('[data-mutant]').forEach(function(btn){
 
 // ---------- Catálogo de domínio ----------
 var DOMAIN = [
-  { id:'money', label:'Dinheiro', witness:'Testemunha típica: unit test com valores que expõem arredondamento/escala (ex.: taxa sobre valor ímpar, reembolso parcial) afirmando o valor exato postado no ledger — não só “não lançou exceção”.',
-    mutants:['Inverter o modo de arredondamento (HALF_EVEN → HALF_UP)','Trocar escala/moeda do valor','Aplicar a taxa antes/depois do desconto (trocar a ordem)','Postar `amount` em vez de `amount - fee` no ledger','Inverter o sinal em reembolso/chargeback','Confundir unidade menor/maior (×100)'] },
+  { id:'quantities', label:'Quantidades', witness:'Testemunha típica: unit test com valores que expõem arredondamento/escala afirmando a quantidade exata registrada — não só “não lançou exceção”.',
+    mutants:['Inverter o modo de arredondamento (HALF_EVEN → HALF_UP)','Trocar escala/unidade da quantidade','Aplicar o acréscimo antes/depois do desconto (trocar a ordem)','Registrar `quantity` em vez de `quantity - reserved`','Inverter o sinal em cancelamento/reversão','Confundir unidade menor/maior (×100)'] },
   { id:'idem', label:'Idempotência', witness:'Testemunha típica: repetir a chamada com a mesma chave (e com payload diferente, e após o TTL) afirmando um único efeito colateral e a mesma resposta.',
-    mutants:['Remover a checagem da chave de idempotência','Escopar a chave por usuário em vez de merchant+operação','Gravar o resultado depois do efeito colateral, não antes/com ele','Devolver resposta em cache para payload com hash diferente','Fronteira de expiração do TTL da chave'] },
-  { id:'retry', label:'Retries / timeouts', witness:'Testemunha típica: integração com relógio/falha controlados — timeout após cobrança confirma por consulta de status, nunca cobra de novo; 4xx não repete.',
-    mutants:['Repetir POST não-idempotente','Repetir em erro 4xx','Off-by-one no máximo de tentativas','Backoff sem jitter/teto','Tratar timeout como falha → cobrança duplicada em vez de consultar status','Circuit breaker half-open admitindo todo o tráfego'] },
+    mutants:['Remover a checagem da chave de idempotência','Escopar a chave por usuário em vez de conta+operação','Gravar o resultado depois do efeito colateral, não antes/com ele','Devolver resposta em cache para payload com hash diferente','Fronteira de expiração do TTL da chave'] },
+  { id:'retry', label:'Retries / timeouts', witness:'Testemunha típica: integração com relógio/falha controlados — timeout após o efeito confirma por consulta de status, nunca repete o efeito; 4xx não repete.',
+    mutants:['Repetir POST não-idempotente','Repetir em erro 4xx','Off-by-one no máximo de tentativas','Backoff sem jitter/teto','Tratar timeout como falha → efeito duplicado em vez de consultar status','Circuit breaker half-open admitindo todo o tráfego'] },
   { id:'state', label:'Máquina de estados', witness:'Testemunha típica: unit/contrato sobre transições — estado terminal é imutável, webhook fora de ordem não regride estado, versão otimista é conferida.',
-    mutants:['Permitir SETTLED → PENDING','Pular a checagem de AUTHORIZED','Estado terminal mutável','Webhook fora de ordem sobrescrevendo estado mais novo','Remover a checagem de versão / lock otimista'] },
-  { id:'recon', label:'Reconciliação / ledger', witness:'Testemunha típica: integração de reconciliação com arquivo/extrato de fronteira — duplicado rejeitado, parcial não soma como total, corte no fuso certo.',
-    mutants:['Trocar `>=` por `>` na checagem de saldo','Aceitar lançamento de partida dobrada com uma perna só','Aceitar referência externa duplicada','Deslocar o corte (cutoff) de fuso horário','Somar liquidação parcial como se fosse total'] },
+    mutants:['Permitir DONE → PENDING','Pular a checagem de APPROVED','Estado terminal mutável','Webhook fora de ordem sobrescrevendo estado mais novo','Remover a checagem de versão / lock otimista'] },
+  { id:'recon', label:'Consistência / registros', witness:'Testemunha típica: integração de consistência com arquivo de fronteira — duplicado rejeitado, parcial não soma como total, corte no fuso certo.',
+    mutants:['Trocar `>=` por `>` na checagem do restante','Aceitar registro pareado com um lado só','Aceitar referência externa duplicada','Deslocar o corte (cutoff) de fuso horário','Somar lote parcial como se fosse total'] },
   { id:'conc', label:'Concorrência / ordem', witness:'Testemunha típica: teste de concorrência/contrato de evento — mesmo evento entregue duas vezes tem um efeito só; compensação da saga roda, na ordem.',
     mutants:['Check-then-act sem lock','Violar read-your-writes','Handler de evento sem dedupe por id do evento','Pular ou reordenar a compensação da saga'] },
-  { id:'bound', label:'Fronteira / validação', witness:'Testemunha típica: unit test parametrizado exatamente no limite (igual, um abaixo, um acima), zero/negativo e moeda divergente.',
-    mutants:['Limite exato: `== limite` rejeitado/aceito (inverter)','Aceitar valor zero ou negativo','Aceitar moeda divergente','Fronteira de token/cartão expirado'] }
+  { id:'bound', label:'Fronteira / validação', witness:'Testemunha típica: unit test parametrizado exatamente no limite (igual, um abaixo, um acima), zero/negativo e unidade divergente.',
+    mutants:['Limite exato: `== limite` rejeitado/aceito (inverter)','Aceitar valor zero ou negativo','Aceitar unidade divergente','Fronteira de token expirado'] }
 ];
 var df = document.getElementById('domain-filters');
 var ml = document.getElementById('mutant-list');
@@ -797,14 +797,14 @@ document.querySelectorAll('#tool-filters button').forEach(function(btn){
 
 // ---------- Ranking ----------
 var RANK = [
-  ['Pacote de mutantes de domínio fintech','Dinheiro/idempotência/retry/estado/reconciliação (seção 05), aplicado manual ou via LLM com verificação mecânica. O diferencial de manchete: nenhuma skill amostrada tem.','Alto','Alta'],
+  ['Pacote de mutantes de domínio','Quantidades/idempotência/retry/estado/consistência (seção 05), aplicado manual ou via LLM com verificação mecânica. O diferencial de manchete: nenhuma skill amostrada tem.','Alto','Alta'],
   ['Loop de kill verificado com anti-gaming','Sobrevivente → testemunha → re-rodar mutante → provar vermelho no mutante / verde no original; proibir editar produção, enfraquecer assertion e tautologia. Atlassian/Microsoft validam a demanda; os guardrails são o delta.','Alto','Alta'],
   ['Runner diff-true + relatório normalizado','Escopo no diff do PR, score recalculado, JSON report-schema + Markdown de PR, top-N sobreviventes por risco. Conserta a armadilha do score incremental que ninguém mais trata.','Alto','Média'],
   ['Explicador/triagem de sobrevivente','História da falha em linguagem de domínio, classificação, esboço da testemunha, nível da pirâmide. LLM é bom analisando relatório (Atlassian) — estruture isso.','Alto','Alta'],
   ['Classificador de equivalentes','Pré-filtro mecânico → motivo+confiança do LLM → fila de adjudicação humana. Evidência Meta/Tian; nunca apagar automaticamente.','Médio-alto','Média'],
   ['Review por claim com mutante-controle','Barato, sem ferramenta, amigável ao revisor (seção 04).','Médio-alto','Alta'],
   ['Execução externa fixada','Sem poluir o repo, cache fora, versão impressa. Feature de confiança/adoção em repo de cliente.','Médio','Média'],
-  ['Geração por preocupação (ACH-lite)','Usuária declara a preocupação (“cobrança duplicada no retry”), skill gera poucos mutantes + testemunhas. Precisa filtro/orçamento rígidos; depois dos itens 1–4.','Alto','Média'],
+  ['Geração por preocupação (ACH-lite)','Usuária declara a preocupação (“reserva duplicada no retry”), skill gera poucos mutantes + testemunhas. Precisa filtro/orçamento rígidos; depois dos itens 1–4.','Alto','Média'],
   ['Aprendizado por feedback','Registrar vereditos aceitar/rejeitar/equivalente e ajustar ranking/escolha de operador (Google-lite). Arquivo local, seguro p/ privacidade; compõe com o tempo.','Médio','Média'],
   ['Conselheiro de pirâmide','Para cada sobrevivente, o nível de testemunha mais barato + estimativa de custo; recusar mutação e2e exceto por claim. Expressão direta da tese.','Médio','Alta']
 ];
@@ -820,7 +820,7 @@ document.getElementById('rank').innerHTML = RANK.map(function(r, i){
 
 // ---------- Roadmap ----------
 var STEPS = [
-  ['Etapa 1 · zero dependência','Núcleo + manual + catálogo fintech','SKILL.md central + modo review/claim + catálogo de mutantes de domínio. Funciona em todo cliente e linguagem hoje, sem instalar nada — já é o diferencial de manchete.'],
+  ['Etapa 1 · zero dependência','Núcleo + manual + catálogo de domínio','SKILL.md central + modo review/claim + catálogo de mutantes de domínio. Funciona em todo cliente e linguagem hoje, sem instalar nada — já é o diferencial de manchete.'],
   ['Etapa 2 · suas stacks primeiro','Dois adaptadores + scripts de relatório','Adaptadores das stacks primárias do projeto + normalizador de relatório e calculador de score do diff, com fixtures. É onde a armadilha do “incremental” morre.'],
   ['Etapa 3 · o loop','Kill verificado + template de PR','Loop de escrita de teste com guardrails anti-gaming e prova vermelho/verde + template de comentário de PR ranqueado por risco.'],
   ['Etapa 4 · precisão','Classificador de equivalentes + feedback','Pré-filtro mecânico, classificação com motivo/confiança, fila humana — e o arquivo de feedback aceitar/rejeitar que melhora o ranking.'],

@@ -24,10 +24,10 @@ original repository untouched:
 ```bash
 python3 scripts/run_mutation.py --project . --tool stryker \
   --out /tmp/mutation-result \
-  --preflight "npx vitest run src/payment.test.ts" \
+  --preflight "npx vitest run src/reservation.test.ts" \
   --test-runner vitest \
-  --mutate "src/payment.ts:9-27" \
-  --test-files "src/payment.test.ts" \
+  --mutate "src/reservation.ts:9-27" \
+  --test-files "src/reservation.test.ts" \
   --ignore-patterns "docs,examples"
 ```
 
@@ -76,6 +76,6 @@ python3 scripts/normalise_stryker_report.py reports/mutation/mutation.json > mut
 python3 scripts/diff_score.py mutants.json ranges.json
 ```
 
-`ranges.json` looks like `{"src/payment.ts": [[9, 27]]}`. A mutant counts
+`ranges.json` looks like `{"src/reservation.ts": [[9, 27]]}`. A mutant counts
 when its first line is in a range, so also check multi-line expressions that
 start above a changed line.

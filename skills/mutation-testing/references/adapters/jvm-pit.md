@@ -23,8 +23,8 @@ Partially feasible — be explicit about which part touches the repo:
   ```bash
   python3 scripts/run_mutation.py --project . --tool pit \
     --out /tmp/mutation-result \
-    --target-classes "com.example.payment.ChargeService" \
-    --target-tests "com.example.payment.ChargeServiceTest"
+    --target-classes "com.example.reserve.ReservationService" \
+    --target-tests "com.example.reserve.ReservationServiceTest"
   ```
 
   Repeat `--target-classes`/`--target-tests` or comma-separate values;
