@@ -49,7 +49,10 @@ uses that manager's frozen-lockfile command (`npm ci`,
 default preflight and tool install follow the same manager. If the
 declared manager disagrees with the lockfile, is unknown, or is not
 installed, the runner stops with the deviation recorded — it never
-swaps managers silently. `--package-manager` is the explicit override
+swaps managers silently. When no `packageManager` field is declared,
+the plan records that absence as a warning (manager inferred from the
+lockfile, or npm by documented default when there is no signal at
+all) so the inference is visible, never silent. `--package-manager` is the explicit override
 and is recorded as a deviation in `result.json`. Likewise, an unknown
 or known-incompatible test-runner version stops the run before anything
 is installed; `--allow-incompatible-test-runner` overrides explicitly

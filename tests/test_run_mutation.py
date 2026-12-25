@@ -62,6 +62,7 @@ class DryRunTest(unittest.TestCase):
             self.assertIn("org.pitest:pitest-maven:1.17.4", plan["mutation_command"])
             self.assertFalse(plan["original_modified"])
             self.assertFalse(out.exists())
+            self.assertIn("cannot estimate", plan["estimate"]["note"])
 
     def test_stryker_command_is_pinned(self):
         class Args:
@@ -561,3 +562,13 @@ class HundredRepoFixesTest(unittest.TestCase):
             note = run_mutation.ensure_pnpm_stryker_config(td, "vitest")
             self.assertIn("appendPlugins", (Path(td) / "stryker.config.mjs").read_text())
             self.assertIn("vitest-runner", note)
+
+
+class PackageManagerWarningTest(unittest.TestCase):
+    def test_absent_declared_manager_warns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "package.json").write_text("{}")
+            Path(tmp, "pnpm-lock.yaml").write_text("")
+            discovery = discover_js(tmp)
+            self.assertEqual("pnpm", discovery["manager"])
+            self.assertIn("no packageManager field", discovery["warning"])

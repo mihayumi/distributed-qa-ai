@@ -46,6 +46,11 @@ python3 scripts/run_mutation.py --project . --tool stryker-net \
 - **Restore:** the copy has no `bin/`/`obj/`; the first build
   restores NuGet packages. That needs network or a warm NuGet cache —
   say so plainly if restore fails, do not call it a mutation result.
+- **VSTest/testhost environment block:** a hang, loopback/socket
+  failure, or "no tests discovered" inside a sandbox/CI-less
+  environment is an environment block, not a mutation result and
+  not a score. Record local tool modes as blocked with the symptom
+  and fall back to CI, where the demo proves the adapter.
 - **Thresholds:** the runner does not set `--break-at`; survivors are
   findings, not a failed run. A break threshold is a team CI decision.
 - Dependency restore and tests execute project code: use a sandbox

@@ -4,7 +4,10 @@ Operator-based tools mutate syntax. They cannot express the faults that break
 claims in distributed systems. This catalogue is the manual/LLM mutant pack:
 each mutant falsifies one claim a system makes, and names the witness test
 that should kill it. Apply one mutant at a time, expect red, revert, verify
-a clean tree. Include a control mutant known to be caught.
+a clean tree. Include a control mutant known to be caught. If the
+control survives, stop: that is a finding, the run has no valid
+control, and no claim verdict from it is proven until the
+witness/harness is fixed and the run repeated.
 
 How to read an entry: **Mutant** — the smallest change that breaks the claim.
 **Witness** — the cheapest test level that can prove it (unit < contract <

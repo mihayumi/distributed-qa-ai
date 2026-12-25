@@ -208,6 +208,9 @@ def discover_js(project, override=None):
         "scripts": sorted(scripts),
         "test_script": scripts.get("test"),
         "override": override,
+        "warning": (None if declared_raw else
+                    "no packageManager field declared; manager "
+                    "inferred from lockfile or documented default"),
         "manager": None,
         "source": None,
         "error": None,
@@ -1194,12 +1197,19 @@ def main(argv=None):
         parser.error(f"project not found: {args.project}")
 
     plan = build_plan(args)
+    plan.setdefault("estimate", {
+        "mutants": None, "runtime": None,
+        "note": "cannot estimate before preflight: mutant count and "
+                "relevant-test time are unknown until discovery; "
+                "estimate after preflight as mutants x test time, "
+                "or state cannot-estimate explicitly"})
     if args.dry_run:
         print(json.dumps({"dry_run": True, "plan": plan}, indent=2))
         return 4 if plan.get("error") else 0
 
     result = {
         "schema_version": 1,
+        "mode": "manual" if args.tool == "manual" else None,
         "tool": args.tool,
         "version": plan["version"],
         "project": plan["project"],

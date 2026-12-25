@@ -4,8 +4,8 @@ license: MIT
 compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#), cargo-mutants (Rust).
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.5.3
-description: Runs mutation testing scoped to a diff, a module, a whole project, or a baseline audit of an existing test suite; triages surviving mutants, flags equivalents and proposes manual or domain mutants and witness tests. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, mutmut, cargo-mutants or mutation score, wants the test quality of a pull request reviewed, or wants to improve the existing unit tests of a whole project before new PRs. Installs nothing into the target repository.
+  version: 0.5.4
+description: Runs mutation testing scoped to a diff, a module, a whole project, or a baseline audit of an existing test suite; triages surviving mutants, flags equivalents and proposes manual or domain mutants and witness tests. Use when the user asks whether tests really catch bugs, mentions mutation testing, teste mutante, mutação, PIT, Stryker, Stryker.NET, mutmut, cargo-mutants or mutation score, asks in Portuguese whether their tests catch bugs ("meus testes pegam bug?"), wants the test quality of a pull request reviewed, or wants to improve the existing unit tests of a whole project before new PRs. Not for coverage-only reports, load or end-to-end test generation, or fixing production bugs. Installs nothing into the target repository.
 ---
 
 # Mutation Testing
@@ -200,6 +200,12 @@ Rules that make manual mutation credible:
 - **Applied, not mental.** Edit → run the relevant tests → expect red →
   revert. A reasoned-only verdict must be labelled *unverified*.
 - **One mutant per claim**, plus a control mutant known to be caught.
+  If the control mutant **survives**, that is a finding in itself and it
+  invalidates the control: the run proves nothing about the suite's
+  ability to go red. Say so plainly, investigate the witness/harness
+  (wrong test command, stale build, mutant not actually applied), fix
+  the setup and re-run — never report claim verdicts as proven on top
+  of a surviving control.
 - Work in a copy/worktree; verify a clean tree after reverting. Never leave
   a mutant behind, and never modify a test to make a mutant pass.
 - Record mutant → claim → witness → verdict. Survivors become a new test, a
@@ -251,6 +257,11 @@ real gaps.
 - Coverage gain is not mutation evidence. Never present one as the other.
 - If no mutant falls inside the diff, report "no mutants in diff" —
   never 0% or 100%.
+- A surviving control mutant invalidates the manual/review run (Step 5):
+  report it as a finding, not as a pass.
+- .NET: a VSTest/testhost hang, loopback failure or "no tests discovered"
+  in a sandbox is an environment block, not a mutation result. Fall back
+  to CI for the tool run and label local tool modes as blocked.
 - Baseline is not "mutate everything": DTOs, getters, generated code
   and config produce survivor noise, not findings. Classify first
   (`references/baseline.md`) and mutate what carries behaviour.

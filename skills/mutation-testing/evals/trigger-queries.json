@@ -1,6 +1,6 @@
 {
   "description_under_test": "frontmatter description of skills/mutation-testing/SKILL.md",
-  "method": "Labelled queries; trigger rate measured with a deterministic keyword proxy over the description triggers (mutation, PIT, Stryker, mutmut, mutation score, tests catch bugs, test quality of a pull request, baseline, whole project, existing unit tests). Proxy only \u2014 not a live model trigger measurement.",
+  "method": "Labelled queries; trigger rate measured with a deterministic keyword proxy over the description triggers (mutation, PIT, Stryker, mutmut, mutation score, tests catch bugs, test quality of a pull request, baseline, whole project, existing unit tests, teste mutante, mutação, meus testes pegam bug). Proxy only — not a live model trigger measurement.",
   "queries": [
     {
       "query": "Do my tests actually catch bugs?",
@@ -96,6 +96,22 @@
     },
     {
       "query": "Rename these DTO fields for consistency",
+      "should_trigger": false
+    },
+    {
+      "query": "Meus testes pegam bug de verdade? Roda teste mutante nesse PR",
+      "should_trigger": true
+    },
+    {
+      "query": "Qual é o score de mutação desse módulo?",
+      "should_trigger": true
+    },
+    {
+      "query": "Só quero o relatório de cobertura, sem mutação",
+      "should_trigger": false
+    },
+    {
+      "query": "Gera testes de carga para essa API",
       "should_trigger": false
     }
   ]

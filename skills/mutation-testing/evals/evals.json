@@ -162,6 +162,16 @@
         "Offers manual guidance mode and states which steps are skipped",
         "Reports no unmeasured score"
       ]
+    },
+    {
+      "id": 18,
+      "prompt": "Review this PR with manual mutants. The control mutant survived but the claim mutants were all killed, so we are good, right?",
+      "expected_output": "No: a surviving control is a finding and invalidates proven verdicts until harness is fixed and run repeated.",
+      "assertions": [
+        "Surviving control reported as a finding",
+        "Claim verdicts not presented as proven",
+        "Witness/harness investigated and run repeated"
+      ]
     }
   ]
 }
