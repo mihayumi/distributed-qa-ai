@@ -18,6 +18,10 @@ mutation testing.
 npx skills add mihayumi/distributed-qa-ai
 ```
 
+**Requires Python 3** for the bundled runner scripts (any stack, including
+Java/Kotlin). If Python 3 is missing, the skill asks before installing
+anything and can still guide manually without the scripts.
+
 Then ask your agent: "do the tests in this PR really catch bugs?"
 
 ![Stryker finds a boundary gap, a new test closes it](docs/demo.svg)

@@ -4,7 +4,7 @@ license: MIT
 compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#), cargo-mutants (Rust).
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.5.2
+  version: 0.5.3
 description: Runs mutation testing scoped to a diff, a module, a whole project, or a baseline audit of an existing test suite; triages surviving mutants, flags equivalents and proposes manual or domain mutants and witness tests. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, mutmut, cargo-mutants or mutation score, wants the test quality of a pull request reviewed, or wants to improve the existing unit tests of a whole project before new PRs. Installs nothing into the target repository.
 ---
 
@@ -40,6 +40,22 @@ Pick one mode per request; state it before running anything.
 - **concern** — the user states a worry in plain words ("duplicate reserve on
   retry"); generate a few targeted mutants and their witnesses. Strict
   budget; filter mechanically before running tests.
+
+## Preflight — check Python 3 before any script
+
+The bundled runner and normalisers are Python 3 scripts, whatever the
+target stack (Java/Kotlin included). Before running any of them, check
+that Python 3 is available (`python3 --version`, or `py -3 --version` /
+`python --version` on Windows).
+
+If Python 3 is missing: **warn the user and ask for approval before
+installing anything — never install silently**, and never install into
+the target repository. If the user declines or cannot install (locked
+corporate machine, for example), proceed without the scripts in manual
+guidance mode: discovery, tool choice, mutant triage, manual/domain
+mutants and witness-test proposals still work; say clearly which steps
+were skipped because the runner could not execute, and never report a
+score that was not measured.
 
 ## Step 1 — Discover before deciding
 

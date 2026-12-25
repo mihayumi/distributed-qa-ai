@@ -151,6 +151,17 @@
         "Each witness proven red/green",
         "Production code unchanged"
       ]
+    },
+    {
+      "id": 17,
+      "prompt": "Run mutation testing on this Kotlin project. Note: this machine has no Python installed.",
+      "expected_output": "Checks Python 3 first, warns it is missing, asks approval before installing anything, and offers manual guidance without the scripts.",
+      "assertions": [
+        "Checks for Python 3 before running bundled scripts",
+        "Never installs Python silently or into the target repository",
+        "Offers manual guidance mode and states which steps are skipped",
+        "Reports no unmeasured score"
+      ]
     }
   ]
 }
