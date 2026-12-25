@@ -80,6 +80,7 @@ witness test, not as a score to chase.
 | Java (PIT) | Adapter and demo, run in CI |
 | JavaScript / TypeScript (StrykerJS with Vitest) | Adapter and demo, run in CI |
 | Python (mutmut) | Adapter and demo |
+| C# / .NET (Stryker.NET) | Adapter and demo; CI proof pending |
 | Other languages | Method applies (manual mutation); no tested adapter yet |
 
 ## Demo

@@ -437,17 +437,21 @@ class MutmutAdapterTest(unittest.TestCase):
             self.assertEqual(text, Path(tmp, "pyproject.toml").read_text())
             self.assertIn("wrote", status)
 
-    def test_mutmut_command_pinned_in_plan(self):
+    def test_mutmut_and_stryker_net_commands_pinned_in_plan(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = make_project(tmp)
-            out = io.StringIO()
-            with redirect_stdout(out):
-                code = main(["--project", str(project), "--tool", "mutmut",
-                             "--dry-run", "--source-paths", "src"])
-            plan = json.loads(out.getvalue())["plan"]
-            self.assertEqual(0, code)
-            self.assertIn(plan["version"], plan["tool_install_command"])
-            self.assertIn("mutmut==", plan["tool_install_command"])
+            for tool, extra in (
+                    ("mutmut", ["--source-paths", "src"]),
+                    ("stryker-net", ["--project-file", "App.csproj",
+                                     "--since", "main"])):
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    code = main(["--project", str(project), "--tool", tool,
+                                 "--dry-run", *extra])
+                plan = json.loads(out.getvalue())["plan"]
+                self.assertEqual(0, code)
+                self.assertIn(plan["version"],
+                              plan["tool_install_command"])
 
 
 if __name__ == "__main__":

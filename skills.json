@@ -6,10 +6,10 @@
   "repository": "https://github.com/mihayumi/distributed-qa-ai",
   "skills": [
     {
-      "description": "Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, mutmut or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.",
+      "description": "Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, Stryker.NET, mutmut or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.",
       "name": "mutation-testing",
       "path": "skills/mutation-testing"
     }
   ],
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

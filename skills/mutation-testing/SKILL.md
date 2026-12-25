@@ -1,10 +1,10 @@
 ---
 name: mutation-testing
 license: MIT
-compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Tested adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python).
+compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#; adapter and demo, CI proof pending).
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.2.0
+  version: 0.3.0
 description: Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, mutmut or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.
 ---
 
@@ -44,7 +44,8 @@ Inspect the repository first. Do not assume a tool.
    matching adapter when one exists — load exactly one of:
    `references/adapters/jvm-pit.md` for Java/JVM,
    `references/adapters/js-ts-stryker.md` for JavaScript/TypeScript,
-   `references/adapters/python-mutmut.md` for Python. For other stacks,
+   `references/adapters/python-mutmut.md` for Python,
+   `references/adapters/dotnet-stryker.md` for C#/.NET. For other stacks,
    no adapter exists yet: use the tool-selection criteria in Step 2.
 3. How are tests normally run here, and are they green, deterministic and
    reasonably fast? Mutation on a red or flaky suite is meaningless. Fix or
@@ -66,8 +67,10 @@ installing or configuring anything in the target. For PIT, pass
 adds the PIT JUnit 5 plugin dependency to the temporary copy's `pom.xml`
 only. For Python, pass `--tool mutmut` with `--source-paths`/
 `--only-mutate`; the pinned mutmut installs into a venv outside the copy
-and config is written to the copy only when the project has none. The
-runner discovers the JS package manager from the
+and config is written to the copy only when the project has none. For
+C#/.NET, pass `--tool stryker-net` with `--project-file`/
+`--test-project`/`--mutate`/`--since`; the pinned dotnet-stryker
+installs as a .NET tool outside the copy. The runner discovers the JS package manager from the
 `packageManager` field and lockfiles and stops instead of swapping it
 silently, and it checks the declared test-runner version against a
 known-compatible range before installing anything. This skill must not add
@@ -97,8 +100,9 @@ against these criteria, and wait for approval before using it:
 Installing mutation testing into the repo or CI is a separate, team-level
 decision. This skill may propose it, never do it silently.
 
-Tested adapters: PIT for Java/JVM, StrykerJS for JavaScript/TypeScript,
-mutmut for Python. Other known examples (reference only — verify
+Adapters: PIT for Java/JVM, StrykerJS for JavaScript/TypeScript,
+mutmut for Python, and Stryker.NET for C# (adapter and demo; CI proof
+pending). Other known examples (reference only — verify
 current status and version before recommending): cargo-mutants for
 Rust, Infection for PHP, gremlins for Go, Mull for C/C++.
 
@@ -117,7 +121,8 @@ baselines (nightly/weekly), not per-change checks.
   Run `scripts/normalise_pit_report.py` (PIT) or
   `scripts/normalise_stryker_report.py` (StrykerJS), then
   `scripts/diff_score.py`. mutmut meta files normalise with
-  `scripts/normalise_mutmut_report.py`. Build `changed_ranges.json` from
+  `scripts/normalise_mutmut_report.py`; Stryker.NET JSON uses the
+  Stryker normaliser. Build `changed_ranges.json` from
   `git diff -U0 <base>...HEAD` as `{"src/.../File.java": [[start, end], ...]}`.
   If no mutant falls inside the diff, report "no mutants in diff" — never
   0% or 100%.

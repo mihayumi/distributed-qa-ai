@@ -40,7 +40,7 @@ suspicious, suspicious never counted as killed (2026-12-25).
 | Dimension | Evidence | Status |
 |---|---|---|
 | Security | Approval gates, external runner, zero repo diff, anti-gaming rules, scan above | Strong; `shell=True` scope documented |
-| Correctness | 36 unit tests, normalisers, diff-score recomputation, demos for PIT/StrykerJS/mutmut | Proven for tested adapters |
+| Correctness | 36 unit tests, normalisers, diff-score recomputation, demos for PIT/StrykerJS/mutmut; Stryker.NET adapter+demo unit-tested, CI proof pending | Proven for tested adapters |
 | Discoverability | Description with WHAT+WHEN+triggers; 20 labelled trigger queries, 85% keyword-proxy accuracy | Measured by proxy only |
 | Effectiveness | Scoped evals on 6 public repositories; survivor triage method | Runner proven; live with/without-skill comparison pending |
 | Efficiency | Diff-scoped runs, capped survivor lists, pinned tools cached outside the repo | By design; no timing benchmark published |
@@ -49,4 +49,5 @@ suspicious, suspicious never counted as killed (2026-12-25).
 
 - Live with-skill vs without-skill behavioural run: pending.
 - mutmut demo CI job: snippet prepared, workflow edit is the owner's.
-- Adapters beyond PIT, StrykerJS and mutmut: method only, untested.
+- Stryker.NET: adapter and demo present, end-to-end CI proof pending.
+- Adapters beyond PIT, StrykerJS, mutmut and Stryker.NET: method only, untested.

@@ -23,6 +23,9 @@ Tools:
   mutmut   pinned mutmut in a venv outside the copy; scope with
            --source-paths/--only-mutate, config written to the copy
            only when the project has none
+  stryker-net
+           pinned dotnet-stryker as a .NET tool outside the copy;
+           scope with --project/--test-project/--mutate/--since
   manual   one exact file replacement + witness command, then restore
 
 Manual mode applies a single replacement in the copy, runs the witness
@@ -68,17 +71,18 @@ from normalise_pit_report import normalise as normalise_pit  # noqa: E402
 
 EXCLUDED_DIRS = {".git", "node_modules", "target", "build", "reports",
                  "__pycache__", ".gradle", ".stryker-tmp",
-                 ".claude", ".agents", "mutants",
-                 ".venv", "venv", ".pytest_cache"}
+                 ".claude", ".agents", "mutants", "StrykerOutput",
+                 "bin", "obj", ".venv", "venv", ".pytest_cache"}
 # Agent metadata can contain symlinked directories that some mutation
 # sandboxes cannot copy. It is never needed to run the target tests.
 DEFAULT_STRYKER_IGNORE_PATTERNS = (".claude", ".agents")
 # Pinned defaults; override with --version. Verify current releases
 # before relying on these numbers.
 DEFAULT_VERSIONS = {"pit": "1.17.4", "stryker": "10.1.1",
-                    "mutmut": "3.10.0"}
+                    "mutmut": "3.10.0", "stryker-net": "5.2.0"}
 DEFAULT_PREFLIGHT = {"pit": "mvn -q test", "stryker": "npm test",
-                     "mutmut": "python3 -m pytest -q"}
+                     "mutmut": "python3 -m pytest -q",
+                     "stryker-net": "dotnet test"}
 # JS package-manager discovery: lockfile -> manager. A declared
 # packageManager that disagrees with the lockfile, names an unknown
 # manager, or is not installed stops the run; it is never swapped
@@ -512,6 +516,21 @@ def mutation_command(tool, version, copy_dir, args=None):
         if concurrency:
             parts.extend(["--max-children", str(concurrency)])
         return " ".join(shlex.quote(part) for part in parts)
+    if tool == "stryker-net":
+        exe = getattr(args, "stryker_net_exe", None) or "dotnet-stryker"
+        parts = [exe, "--reporter", "json", "--reporter", "cleartext"]
+        if getattr(args, "project_file", None):
+            parts.extend(["--project", args.project_file])
+        for tp in _csv(getattr(args, "test_project", None)):
+            parts.extend(["--test-project", tp])
+        for pattern in _csv(getattr(args, "mutate", None)):
+            parts.extend(["--mutate", pattern])
+        if getattr(args, "since", None):
+            parts.append(f"--since:{args.since}")
+        concurrency = getattr(args, "concurrency", None)
+        if concurrency:
+            parts.extend(["--concurrency", str(concurrency)])
+        return " ".join(shlex.quote(part) for part in parts)
     raise ValueError(f"no mutation command for tool {tool!r}")
 
 
@@ -519,7 +538,7 @@ def find_report(tool, copy_dir):
     if tool == "mutmut":
         mutants = Path(copy_dir) / "mutants"
         return mutants if any(mutants.rglob("*.py.meta")) else None
-    pattern = "mutations.xml" if tool == "pit" else "mutation.json"
+    pattern = {"pit": "mutations.xml"}.get(tool, "mutation*.json")
     candidates = sorted(Path(copy_dir).rglob(pattern),
                         key=lambda p: p.stat().st_mtime)
     return candidates[-1] if candidates else None
@@ -562,6 +581,11 @@ def mutmut_tool_install_command(version, venv_dir):
     return (f"python3 -m venv {shlex.quote(str(venv_dir))} && "
             f"{shlex.quote(str(Path(venv_dir) / 'bin' / 'pip'))} "
             f"install -q mutmut=={version} pytest")
+
+
+def stryker_net_tool_install_command(version, tool_dir):
+    return (f"dotnet tool install dotnet-stryker --version {version} "
+            f"--tool-path {shlex.quote(str(tool_dir))}")
 
 
 def normalise_stryker(path):
@@ -722,18 +746,24 @@ def tool_run(args, copy_dir, result):
                 "mutation tool install failed in the temp copy; "
                 "mutation was not run")
             return 3
-    if args.tool == "mutmut" and not getattr(
+    if args.tool in ("mutmut", "stryker-net") and not getattr(
             args, "skip_tool_install", False):
         tool_dir = Path(copy_dir).parent / "tool"
-        install = mutmut_tool_install_command(result["version"], tool_dir)
+        install = (mutmut_tool_install_command(result["version"], tool_dir)
+                   if args.tool == "mutmut" else
+                   stryker_net_tool_install_command(
+                       result["version"], tool_dir))
         result["tool_install"] = run_command(install, copy_dir, args.timeout)
         if not result["tool_install"]["passed"]:
             result["notes"].append(
                 "mutation tool install failed outside the copy; "
                 "mutation was not run")
             return 3
-        args.mutmut_exe = str(tool_dir / "bin" / "mutmut")
-        result["mutmut_config"] = ensure_mutmut_config(copy_dir, args)
+        if args.tool == "mutmut":
+            args.mutmut_exe = str(tool_dir / "bin" / "mutmut")
+            result["mutmut_config"] = ensure_mutmut_config(copy_dir, args)
+        else:
+            args.stryker_net_exe = str(tool_dir / "dotnet-stryker")
     if args.tool == "pit":
         junit5 = (result.get("pit") or {}).get("junit5") or {}
         if junit5.get("enabled"):
@@ -814,6 +844,9 @@ def build_plan(args):
             mutmut_tool_install_command(version, "<temp>/tool")
             if args.tool == "mutmut"
             and not getattr(args, "skip_tool_install", False) else
+            stryker_net_tool_install_command(version, "<temp>/tool")
+            if args.tool == "stryker-net"
+            and not getattr(args, "skip_tool_install", False) else
             stryker_tool_install_command(
                 version, getattr(args, "test_runner", None),
                 (discovery or {}).get("manager") or "npm")
@@ -829,6 +862,12 @@ def build_plan(args):
             "only_mutate": _csv(getattr(args, "only_mutate", None)),
             "test_files": _csv(getattr(args, "test_files", None)),
         } if args.tool == "mutmut" else None),
+        "stryker_net": ({
+            "project_file": getattr(args, "project_file", None),
+            "test_project": _csv(getattr(args, "test_project", None)),
+            "mutate": _csv(getattr(args, "mutate", None)),
+            "since": getattr(args, "since", None),
+        } if args.tool == "stryker-net" else None),
         "stryker": ({
             "test_runner": getattr(args, "test_runner", None),
             "mutate": _csv(getattr(args, "mutate", None)),
@@ -865,7 +904,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", required=True)
     parser.add_argument("--tool", required=True,
-                        choices=["pit", "stryker", "mutmut", "manual"])
+                        choices=["pit", "stryker", "mutmut",
+                                 "stryker-net", "manual"])
     parser.add_argument("--out", help="directory for result.json (outside repo)")
     parser.add_argument("--version", help="pinned tool version override")
     parser.add_argument("--preflight", help="reference test command override")
@@ -878,19 +918,19 @@ def main(argv=None):
     parser.add_argument("--ignore-scripts", action="store_true",
                         help="stryker: pass --ignore-scripts to dependency install")
     parser.add_argument("--skip-tool-install", action="store_true",
-                        help="stryker/mutmut: do not install the pinned mutation tool")
+                        help="stryker: do not install pinned Stryker packages in the copy")
     parser.add_argument("--test-runner",
                         help="stryker: test runner name, e.g. vitest")
     parser.add_argument("--mutate", action="append", default=[],
                         help="stryker: file/range/glob to mutate; repeat or comma-separate")
     parser.add_argument("--test-files", action="append", default=[],
-                        help="stryker/mutmut: test file/glob to run; repeat or comma-separate")
+                        help="stryker: test file/glob to run; repeat or comma-separate")
     parser.add_argument("--ignore-patterns", action="append", default=[],
                         help="stryker: extra ignore pattern; repeat or comma-separate")
     parser.add_argument("--reporters",
                         help="stryker: reporters (default: clear-text,json)")
     parser.add_argument("--concurrency", type=int,
-                        help="stryker/mutmut: worker concurrency")
+                        help="stryker: worker concurrency")
     parser.add_argument("--package-manager", choices=sorted(KNOWN_MANAGERS),
                         help="stryker: explicit package-manager override; "
                              "recorded as a deviation when it differs "
@@ -918,6 +958,12 @@ def main(argv=None):
                         help="mutmut: source path(s) to mutate")
     parser.add_argument("--only-mutate", action="append", default=[],
                         help="mutmut: only_mutate glob(s), e.g. src/api/*")
+    parser.add_argument("--project-file",
+                        help="stryker-net: project file name, e.g. App.csproj")
+    parser.add_argument("--test-project", action="append", default=[],
+                        help="stryker-net: test project path(s)")
+    parser.add_argument("--since",
+                        help="stryker-net: diff base, e.g. main")
     parser.add_argument("--work-dir",
                         help="directory for the temporary copy (default: system temp)")
     parser.add_argument("--keep-copy", action="store_true",
@@ -940,14 +986,13 @@ def main(argv=None):
         parser.error("StrykerJS options require --tool stryker")
     if args.test_files and args.tool not in ("stryker", "mutmut"):
         parser.error("--test-files requires --tool stryker or mutmut")
-    if args.mutate and args.tool != "stryker":
-        parser.error("--mutate requires --tool stryker")
-    if (args.concurrency or args.skip_tool_install) \
-            and args.tool not in ("stryker", "mutmut"):
-        parser.error("--concurrency/--skip-tool-install require "
-                     "--tool stryker or mutmut")
+    if args.mutate and args.tool not in ("stryker", "stryker-net"):
+        parser.error("--mutate requires --tool stryker or stryker-net")
     if (args.source_paths or args.only_mutate) and args.tool != "mutmut":
         parser.error("mutmut options require --tool mutmut")
+    if (args.project_file or args.test_project or args.since) \
+            and args.tool != "stryker-net":
+        parser.error("Stryker.NET options require --tool stryker-net")
     pit_only = (args.target_classes or args.target_tests or args.junit5
                 or args.no_junit5 or args.junit5_plugin_version)
     if args.tool != "pit" and pit_only:
@@ -981,6 +1026,7 @@ def main(argv=None):
             "allow_incompatible_test_runner"),
         "pit": plan.get("pit"),
         "mutmut": plan.get("mutmut"),
+        "stryker_net": plan.get("stryker_net"),
         "stryker": plan.get("stryker"),
         "preflight": None,
         "mutation": None,
