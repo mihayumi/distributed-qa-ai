@@ -79,3 +79,23 @@ jobs:
             --out /tmp/mutation-result \
             --source-paths src --only-mutate "src/reservation/core.py"
           cat /tmp/mutation-result/result.json
+  rust-cargo-mutants-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry
+          key: cargo-registry-${{ hashFiles('demo/cargo-mutants-example/Cargo.toml') }}
+      - name: Run cargo-mutants demo through the external runner
+        run: |
+          python3 skills/mutation-testing/scripts/run_mutation.py \
+            --project demo/cargo-mutants-example --tool cargo-mutants \
+            --out /tmp/mutation-result \
+            --file-glob "src/lib.rs" \
+            --concurrency 2
+          cat /tmp/mutation-result/result.json
