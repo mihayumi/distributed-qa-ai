@@ -1,5 +1,5 @@
 name: mutation-testing
-version: 0.4.0
+version: 0.5.0
 owner: Michelee Ayumi Murai
 license: MIT
 description: >-
@@ -16,6 +16,7 @@ tested_adapters:
   - StrykerJS (JavaScript/TypeScript)
   - mutmut (Python) — adapter and demo, run in CI
   - Stryker.NET (C#) — adapter and demo, run in CI
+  - cargo-mutants (Rust) — adapter and demo; CI proof pending
 limitations:
   - Other stacks use the method and tool-selection criteria; no tested
     adapter yet.

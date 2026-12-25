@@ -461,5 +461,58 @@ class MutmutAdapterTest(unittest.TestCase):
                               plan["tool_install_command"])
 
 
+
+class CargoMutantsAdapterTest(unittest.TestCase):
+    def test_cargo_mutants_normalise_outcomes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "outcomes.json")
+            def outcome(summary, line):
+                return {"scenario": {"Mutant": {
+                            "name": f"src/lib.rs:{line}: replace > with >=",
+                            "package": "reservation",
+                            "file": "src/lib.rs", "function": None,
+                            "span": {"start": {"line": line, "column": 5},
+                                     "end": {"line": line, "column": 6}},
+                            "replacement": ">=", "genre": "BinaryOperator"}},
+                        "summary": summary}
+            path.write_text(json.dumps({"outcomes": [
+                {"scenario": "Baseline", "summary": "Success"},
+                outcome("CaughtMutant", 2),
+                outcome("MissedMutant", 3),
+                outcome("Unviable", 4),
+                outcome("Timeout", 5)]}))
+            mutants = run_mutation.normalise_cargo_mutants(path)
+        self.assertEqual(["Killed", "Survived", "CompileError", "Timeout"],
+                         [m["status"] for m in mutants])
+        self.assertEqual("src/lib.rs", mutants[0]["file"])
+        self.assertEqual(2, mutants[0]["line"])
+        self.assertEqual("BinaryOperator", mutants[0]["mutator"])
+        self.assertTrue(mutants[0]["detected"])
+        self.assertFalse(mutants[2]["detected"])
+
+    def test_cargo_mutants_command_pinned_and_diff_scoped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = make_project(tmp)
+            diff = Path(tmp, "pr.diff")
+            diff.write_text("diff --git a/src/lib.rs b/src/lib.rs\n")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = main(["--project", str(project),
+                             "--tool", "cargo-mutants", "--dry-run",
+                             "--in-diff", str(diff),
+                             "--file-glob", "src/lib.rs",
+                             "--concurrency", "2"])
+            plan = json.loads(out.getvalue())["plan"]
+            self.assertEqual(0, code)
+            self.assertIn("cargo install cargo-mutants --version 27.1.0",
+                          plan["tool_install_command"])
+            self.assertIn("mutants --output", plan["mutation_command"])
+            self.assertIn("--baseline skip", plan["mutation_command"])
+            self.assertIn(f"--in-diff {diff}", plan["mutation_command"])
+            self.assertIn("--file src/lib.rs", plan["mutation_command"])
+            self.assertIn("--jobs 2", plan["mutation_command"])
+            self.assertEqual("cargo test", plan["preflight"])
+
+
 if __name__ == "__main__":
     unittest.main()

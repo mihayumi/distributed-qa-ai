@@ -26,6 +26,9 @@ Tools:
   stryker-net
            pinned dotnet-stryker as a .NET tool outside the copy;
            scope with --project/--test-project/--mutate/--since
+  cargo-mutants
+           pinned cargo-mutants installed outside the copy; true
+           diff scoping with --in-diff, or --file/--package globs
   manual   one exact file replacement + witness command, then restore
 
 Manual mode applies a single replacement in the copy, runs the witness
@@ -66,6 +69,7 @@ from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).parent))
 from diff_score import scope as diff_scope, score as diff_score  # noqa: E402
+from normalise_cargo_mutants_report import normalise as normalise_cargo_mutants  # noqa: E402
 from normalise_mutmut_report import normalise as normalise_mutmut  # noqa: E402
 from normalise_pit_report import normalise as normalise_pit  # noqa: E402
 
@@ -79,10 +83,12 @@ DEFAULT_STRYKER_IGNORE_PATTERNS = (".claude", ".agents")
 # Pinned defaults; override with --version. Verify current releases
 # before relying on these numbers.
 DEFAULT_VERSIONS = {"pit": "1.17.4", "stryker": "10.1.1",
-                    "mutmut": "3.10.0", "stryker-net": "5.2.0"}
+                    "mutmut": "3.10.0", "stryker-net": "5.2.0",
+                    "cargo-mutants": "27.1.0"}
 DEFAULT_PREFLIGHT = {"pit": "mvn -q test", "stryker": "npm test",
                      "mutmut": "python3 -m pytest -q",
-                     "stryker-net": "dotnet test"}
+                     "stryker-net": "dotnet test",
+                     "cargo-mutants": "cargo test"}
 # JS package-manager discovery: lockfile -> manager. A declared
 # packageManager that disagrees with the lockfile, names an unknown
 # manager, or is not installed stops the run; it is never swapped
@@ -531,10 +537,47 @@ def mutation_command(tool, version, copy_dir, args=None):
         if concurrency:
             parts.extend(["--concurrency", str(concurrency)])
         return " ".join(shlex.quote(part) for part in parts)
+    if tool == "cargo-mutants":
+        exe = getattr(args, "cargo_mutants_exe", None) or "cargo-mutants"
+        out_dir = (getattr(args, "cargo_mutants_out", None)
+                   or str(Path(copy_dir).parent / "mutants-out"))
+        # The binary is a cargo subcommand: direct invocation needs
+        # the literal "mutants" first argument. --baseline skip is
+        # safe because the runner's green preflight already proved
+        # the unmutated suite; --no-shuffle keeps runs comparable.
+        parts = [exe, "mutants", "--output", out_dir,
+                 "--baseline", "skip", "--no-shuffle", "--no-times"]
+        for pattern in _csv(getattr(args, "file_glob", None)):
+            parts.extend(["--file", pattern])
+        for package in _csv(getattr(args, "package", None)):
+            parts.extend(["--package", package])
+        if getattr(args, "in_diff", None):
+            parts.extend(["--in-diff", str(resolve_in_diff(args))])
+        concurrency = getattr(args, "concurrency", None)
+        if concurrency:
+            parts.extend(["--jobs", str(concurrency)])
+        return " ".join(shlex.quote(part) for part in parts)
     raise ValueError(f"no mutation command for tool {tool!r}")
 
 
+def resolve_in_diff(args):
+    """Resolve --in-diff against cwd first, then the project root."""
+    raw = Path(args.in_diff)
+    if raw.is_absolute() or raw.is_file():
+        return raw.resolve()
+    candidate = Path(args.project) / raw
+    return candidate.resolve() if candidate.is_file() else raw.resolve()
+
+
 def find_report(tool, copy_dir):
+    if tool == "cargo-mutants":
+        outcomes = (Path(copy_dir).parent / "mutants-out"
+                    / "mutants.out" / "outcomes.json")
+        if outcomes.is_file():
+            return outcomes
+        candidates = sorted(Path(copy_dir).rglob("outcomes.json"),
+                            key=lambda p: p.stat().st_mtime)
+        return candidates[-1] if candidates else None
     if tool == "mutmut":
         mutants = Path(copy_dir) / "mutants"
         return mutants if any(mutants.rglob("*.py.meta")) else None
@@ -599,6 +642,11 @@ def mutmut_preflight_command(venv_dir, test_files=None):
 def stryker_net_tool_install_command(version, tool_dir):
     return (f"dotnet tool install dotnet-stryker --version {version} "
             f"--tool-path {shlex.quote(str(tool_dir))}")
+
+
+def cargo_mutants_tool_install_command(version, tool_dir):
+    return (f"cargo install cargo-mutants --version {version} --locked "
+            f"--root {shlex.quote(str(tool_dir))}")
 
 
 def normalise_stryker(path):
@@ -777,11 +825,14 @@ def tool_run(args, copy_dir, result):
                 "mutation tool install failed in the temp copy; "
                 "mutation was not run")
             return 3
-    if args.tool in ("mutmut", "stryker-net") and mutmut_venv is None and not getattr(
+    if args.tool in ("mutmut", "stryker-net", "cargo-mutants") and mutmut_venv is None and not getattr(
             args, "skip_tool_install", False):
         tool_dir = Path(copy_dir).parent / "tool"
         install = (mutmut_tool_install_command(result["version"], tool_dir)
                    if args.tool == "mutmut" else
+                   cargo_mutants_tool_install_command(
+                       result["version"], tool_dir)
+                   if args.tool == "cargo-mutants" else
                    stryker_net_tool_install_command(
                        result["version"], tool_dir))
         result["tool_install"] = run_command(install, copy_dir, args.timeout)
@@ -793,6 +844,8 @@ def tool_run(args, copy_dir, result):
         if args.tool == "mutmut":
             args.mutmut_exe = str(tool_dir / "bin" / "mutmut")
             result["mutmut_config"] = ensure_mutmut_config(copy_dir, args)
+        elif args.tool == "cargo-mutants":
+            args.cargo_mutants_exe = str(tool_dir / "bin" / "cargo-mutants")
         else:
             args.stryker_net_exe = str(tool_dir / "dotnet-stryker")
     if args.tool == "pit":
@@ -815,7 +868,8 @@ def tool_run(args, copy_dir, result):
             f"(exit {result['mutation']['exit_code']})")
         return 3
     result["report_path"] = str(report)
-    normalise = {"pit": normalise_pit, "mutmut": normalise_mutmut}.get(
+    normalise = {"pit": normalise_pit, "mutmut": normalise_mutmut,
+                 "cargo-mutants": normalise_cargo_mutants}.get(
         args.tool, normalise_stryker)
     mutants = normalise(report)
     changed = (json.loads(Path(args.changed_ranges).read_text(encoding="utf-8"))
@@ -880,6 +934,9 @@ def build_plan(args):
             stryker_net_tool_install_command(version, "<temp>/tool")
             if args.tool == "stryker-net"
             and not getattr(args, "skip_tool_install", False) else
+            cargo_mutants_tool_install_command(version, "<temp>/tool")
+            if args.tool == "cargo-mutants"
+            and not getattr(args, "skip_tool_install", False) else
             stryker_tool_install_command(
                 version, getattr(args, "test_runner", None),
                 (discovery or {}).get("manager") or "npm")
@@ -901,6 +958,11 @@ def build_plan(args):
             "mutate": _csv(getattr(args, "mutate", None)),
             "since": getattr(args, "since", None),
         } if args.tool == "stryker-net" else None),
+        "cargo_mutants": ({
+            "file": _csv(getattr(args, "file_glob", None)),
+            "package": _csv(getattr(args, "package", None)),
+            "in_diff": getattr(args, "in_diff", None),
+        } if args.tool == "cargo-mutants" else None),
         "stryker": ({
             "test_runner": getattr(args, "test_runner", None),
             "mutate": _csv(getattr(args, "mutate", None)),
@@ -938,7 +1000,7 @@ def main(argv=None):
     parser.add_argument("--project", required=True)
     parser.add_argument("--tool", required=True,
                         choices=["pit", "stryker", "mutmut",
-                                 "stryker-net", "manual"])
+                                 "stryker-net", "cargo-mutants", "manual"])
     parser.add_argument("--out", help="directory for result.json (outside repo)")
     parser.add_argument("--version", help="pinned tool version override")
     parser.add_argument("--preflight", help="reference test command override")
@@ -997,6 +1059,16 @@ def main(argv=None):
                         help="stryker-net: test project path(s)")
     parser.add_argument("--since",
                         help="stryker-net: diff base, e.g. main")
+    parser.add_argument("--file-glob", action="append", default=[],
+                        help="cargo-mutants: --file glob to mutate; "
+                             "repeat or comma-separate")
+    parser.add_argument("--package", action="append", default=[],
+                        help="cargo-mutants: package to mutate; "
+                             "repeat or comma-separate")
+    parser.add_argument("--in-diff",
+                        help="cargo-mutants: diff file; only mutants "
+                             "in changed code are tested (true diff "
+                             "scoping)")
     parser.add_argument("--work-dir",
                         help="directory for the temporary copy (default: system temp)")
     parser.add_argument("--keep-copy", action="store_true",
@@ -1026,6 +1098,9 @@ def main(argv=None):
     if (args.project_file or args.test_project or args.since) \
             and args.tool != "stryker-net":
         parser.error("Stryker.NET options require --tool stryker-net")
+    if (args.file_glob or args.package or args.in_diff) \
+            and args.tool != "cargo-mutants":
+        parser.error("cargo-mutants options require --tool cargo-mutants")
     pit_only = (args.target_classes or args.target_tests or args.junit5
                 or args.no_junit5 or args.junit5_plugin_version)
     if args.tool != "pit" and pit_only:
@@ -1060,6 +1135,7 @@ def main(argv=None):
         "pit": plan.get("pit"),
         "mutmut": plan.get("mutmut"),
         "stryker_net": plan.get("stryker_net"),
+        "cargo_mutants": plan.get("cargo_mutants"),
         "stryker": plan.get("stryker"),
         "preflight": None,
         "mutation": None,

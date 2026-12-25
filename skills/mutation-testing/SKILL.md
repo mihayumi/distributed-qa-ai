@@ -1,11 +1,11 @@
 ---
 name: mutation-testing
 license: MIT
-compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#).
+compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#), cargo-mutants (Rust).
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.4.0
-description: Runs mutation testing scoped to a diff, a module, a whole project, or a baseline audit of an existing test suite; triages surviving mutants, flags equivalents and proposes manual or domain mutants and witness tests. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, mutmut or mutation score, wants the test quality of a pull request reviewed, or wants to improve the existing unit tests of a whole project before new PRs. Installs nothing into the target repository.
+  version: 0.5.0
+description: Runs mutation testing scoped to a diff, a module, a whole project, or a baseline audit of an existing test suite; triages surviving mutants, flags equivalents and proposes manual or domain mutants and witness tests. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, mutmut, cargo-mutants or mutation score, wants the test quality of a pull request reviewed, or wants to improve the existing unit tests of a whole project before new PRs. Installs nothing into the target repository.
 ---
 
 # Mutation Testing
@@ -53,7 +53,8 @@ Inspect the repository first. Do not assume a tool.
    `references/adapters/jvm-pit.md` for Java/JVM,
    `references/adapters/js-ts-stryker.md` for JavaScript/TypeScript,
    `references/adapters/python-mutmut.md` for Python,
-   `references/adapters/dotnet-stryker.md` for C#/.NET. For other stacks,
+   `references/adapters/dotnet-stryker.md` for C#/.NET,
+   `references/adapters/rust-cargo-mutants.md` for Rust. For other stacks,
    no adapter exists yet: use the tool-selection criteria in Step 2.
 3. How are tests normally run here, and are they green, deterministic and
    reasonably fast? Mutation on a red or flaky suite is meaningless. Fix or
@@ -78,7 +79,10 @@ only. For Python, pass `--tool mutmut` with `--source-paths`/
 and config is written to the copy only when the project has none. For
 C#/.NET, pass `--tool stryker-net` with `--project-file`/
 `--test-project`/`--mutate`/`--since`; the pinned dotnet-stryker
-installs as a .NET tool outside the copy. The runner discovers the JS package manager from the
+installs as a .NET tool outside the copy. For Rust, pass
+`--tool cargo-mutants` with `--in-diff` (true diff scoping) or
+`--file-glob`/`--package`; the pinned cargo-mutants installs outside
+the copy. The runner discovers the JS package manager from the
 `packageManager` field and lockfiles and stops instead of swapping it
 silently, and it checks the declared test-runner version against a
 known-compatible range before installing anything. This skill must not add
@@ -110,9 +114,10 @@ decision. This skill may propose it, never do it silently.
 
 Adapters: PIT for Java/JVM, StrykerJS for JavaScript/TypeScript,
 mutmut for Python, and Stryker.NET for C# (adapters and demos, run in
-CI). Other known examples (reference only — verify
-current status and version before recommending): cargo-mutants for
-Rust, Infection for PHP, gremlins for Go, Mull for C/C++.
+CI); cargo-mutants for Rust (adapter and demo; CI proof pending).
+Other known examples (reference only — verify
+current status and version before recommending): Infection for PHP,
+gremlins for Go, Mull for C/C++.
 
 ## Step 3 — Scope to the diff, and score the diff
 
@@ -133,7 +138,8 @@ estimate cost per batch, and get approval before each batch runs.
   `scripts/normalise_stryker_report.py` (StrykerJS), then
   `scripts/diff_score.py`. mutmut meta files normalise with
   `scripts/normalise_mutmut_report.py`; Stryker.NET JSON uses the
-  Stryker normaliser. Build `changed_ranges.json` from
+  Stryker normaliser; cargo-mutants `outcomes.json` normalises with
+  `scripts/normalise_cargo_mutants_report.py`. Build `changed_ranges.json` from
   `git diff -U0 <base>...HEAD` as `{"src/.../File.java": [[start, end], ...]}`.
   If no mutant falls inside the diff, report "no mutants in diff" — never
   0% or 100%.
@@ -222,6 +228,8 @@ real gaps.
   first, never mutate on top of it.
 - mutmut can report "suspicious" mutants (timeout-like outcomes); never
   count them as killed. Investigate or report them separately.
+- cargo-mutants "unviable" mutants did not build; that proves nothing
+  about the tests. Never count them as killed.
 - Equivalent mutants need a written reason and confidence; silently
   removing them from the denominator inflates the score.
 - Coverage gain is not mutation evidence. Never present one as the other.
