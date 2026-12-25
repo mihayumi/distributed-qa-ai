@@ -76,13 +76,16 @@ from normalise_pit_report import normalise as normalise_pit  # noqa: E402
 EXCLUDED_DIRS = {".git", "node_modules", "target", "build", "reports",
                  "__pycache__", ".gradle", ".stryker-tmp",
                  ".claude", ".agents", "mutants", "StrykerOutput",
-                 "bin", "obj", ".venv", "venv", ".pytest_cache"}
+                 ".venv", "venv", ".pytest_cache"}
+# bin/obj are .NET build output only at project root; JS repos use
+# src/bin and bin/ CLIs as source, so never drop them at any depth.
+DOTNET_ROOT_EXCLUDED = {"bin", "obj"}
 # Agent metadata can contain symlinked directories that some mutation
 # sandboxes cannot copy. It is never needed to run the target tests.
 DEFAULT_STRYKER_IGNORE_PATTERNS = (".claude", ".agents")
 # Pinned defaults; override with --version. Verify current releases
 # before relying on these numbers.
-DEFAULT_VERSIONS = {"pit": "1.17.4", "stryker": "10.1.1",
+DEFAULT_VERSIONS = {"pit": "1.17.4", "stryker": "10.2.0",
                     "mutmut": "3.10.0", "stryker-net": "5.2.0",
                     "cargo-mutants": "27.1.0"}
 DEFAULT_PREFLIGHT = {"pit": "mvn -q test", "stryker": "npm test",
@@ -107,9 +110,10 @@ KNOWN_MANAGERS = {"npm", "pnpm", "yarn", "bun"}
 # outside the table stop the run unless explicitly overridden with
 # --allow-incompatible-test-runner. Verify before widening.
 TEST_RUNNER_COMPAT = {
-    "vitest": ("2.0.0", "5.0.0"),
+    "vitest": ("2.0.0", "6.0.0"),
     "jest": ("24.0.0", "31.0.0"),
     "mocha": ("7.2.0", "12.0.0"),
+    "tap": ("16.0.0", "22.0.0"),
 }
 # PIT JUnit 5 plugin releases require a minimum PIT version; pick the
 # newest plugin the pinned PIT can load. Override with
@@ -124,10 +128,18 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def copy_project(project, dest):
-    """Copy project to dest, excluding build/VCS/report directories."""
-    def ignore(_dir, names):
-        return [n for n in names if n in EXCLUDED_DIRS]
+def copy_project(project, dest, tool=None):
+    """Copy project to dest, excluding build/VCS/report directories.
+
+    Exclusions are stack-aware: bin/obj drop only at the project root
+    for the .NET tool; src/bin in JS/Python repos is source.
+    """
+    root = str(Path(project).resolve())
+    def ignore(dirpath, names):
+        excluded = set(EXCLUDED_DIRS)
+        if tool == "stryker-net" and str(Path(dirpath).resolve()) == root:
+            excluded |= DOTNET_ROOT_EXCLUDED
+        return [n for n in names if n in excluded]
     shutil.copytree(project, dest, ignore=ignore)
     return Path(dest)
 
@@ -145,7 +157,7 @@ def run_command(command, cwd, timeout=None):
         "exit_code": code,
         "passed": code == 0,
         "duration_s": round(time.monotonic() - started, 3),
-        "output_tail": out[-2000:],
+        "output_tail": out[-8000:],
     }
 
 
@@ -318,6 +330,16 @@ def test_runner_compat(project, test_runner):
         record["detail"] = (f"could not determine the {test_runner} "
                             "version from package.json or node_modules")
         return record
+    # TypeScript >=7 needs Stryker >=10.2.0 (pinned default); record it.
+    ts_declared = None
+    for section in ("devDependencies", "dependencies"):
+        deps = package.get(section)
+        if isinstance(deps, dict) and "typescript" in deps:
+            ts_declared = deps["typescript"]; break
+    ts = _version_tuple(ts_declared)
+    if ts and ts >= (7, 0, 0):
+        record["typescript"] = ".".join(str(x) for x in ts)
+        record["typescript_note"] = "TypeScript >=7 requires Stryker >=10.2.0"
     low, high = _version_tuple(bounds[0]), _version_tuple(bounds[1])
     if low <= checked < high:
         record["status"] = "compatible"
@@ -581,9 +603,27 @@ def find_report(tool, copy_dir):
     if tool == "mutmut":
         mutants = Path(copy_dir) / "mutants"
         return mutants if any(mutants.rglob("*.py.meta")) else None
-    pattern = {"pit": "mutations.xml"}.get(tool, "mutation*.json")
-    candidates = sorted(Path(copy_dir).rglob(pattern),
-                        key=lambda p: p.stat().st_mtime)
+    if tool == "pit":
+        candidates = [c for c in Path(copy_dir).rglob("mutations.xml")
+                      if "node_modules" not in c.parts]
+        candidates.sort(key=lambda p: p.stat().st_mtime)
+        return candidates[-1] if candidates else None
+    # Prefer the canonical Stryker report; never pick schema files or
+    # anything under node_modules (that masks the real tool error).
+    preferred = Path(copy_dir) / "reports" / "mutation" / "mutation.json"
+    if preferred.is_file():
+        return preferred
+    candidates = []
+    for cand in Path(copy_dir).rglob("mutation*.json"):
+        if "node_modules" in cand.parts or "schema" in cand.name:
+            continue
+        try:
+            data = json.loads(cand.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and "files" in data:
+            candidates.append(cand)
+    candidates.sort(key=lambda p: p.stat().st_mtime)
     return candidates[-1] if candidates else None
 
 
@@ -620,10 +660,12 @@ def ensure_mutmut_config(copy_dir, args):
     return "wrote [tool.mutmut] to copy's pyproject.toml"
 
 
-def mutmut_tool_install_command(version, venv_dir):
+def mutmut_tool_install_command(version, venv_dir, test_deps=None):
+    deps = " ".join(shlex.quote(d) for d in _csv([test_deps] if isinstance(test_deps,str) else test_deps))
     return (f"python3 -m venv {shlex.quote(str(venv_dir))} && "
             f"{shlex.quote(str(Path(venv_dir) / 'bin' / 'pip'))} "
-            f"install -q mutmut=={version} pytest")
+            f"install -q mutmut=={version} pytest"
+            + (f" {deps}" if deps else ""))
 
 
 def mutmut_preflight_command(venv_dir, test_files=None):
@@ -675,9 +717,37 @@ def normalise_stryker(path):
     return mutants
 
 
+def ensure_pnpm_stryker_config(copy_dir, test_runner):
+    """pnpm isolated layout breaks Stryker plugin auto-discovery.
+
+    Write a minimal config in the COPY only, when the project has no
+    Stryker config, naming the runner plugin explicitly.
+    """
+    copy_dir = Path(copy_dir)
+    existing = [p for p in copy_dir.glob("stryker.config.*")] + \
+        [p for p in copy_dir.glob(".strykerrc*")]
+    if existing:
+        return f"existing Stryker config {existing[0].name}; copy as-is"
+    runner = test_runner or "vitest"
+    plugin = f"@stryker-mutator/{runner}-runner"
+    (copy_dir / "stryker.config.mjs").write_text(
+        "export default { appendPlugins: [%r] };\n" % plugin,
+        encoding="utf-8")
+    return f"wrote stryker.config.mjs in copy with appendPlugins {plugin}"
+
+
+MESSAGE_STRING_HINTS = ("raise ", "warn", "Error(", "Exception(",
+                        "message", "msg")
+
+
 def summarise(mutants, changed_ranges=None):
     counts = Counter(m["status"] for m in mutants)
     summary = {"total": len(mutants), "counts": dict(counts), "diff": None}
+    # Message-string survivors (unasserted error/warning prose) bucket
+    # separately so they do not dominate the headline triage.
+    msg = [m for m in mutants if m["status"] in ("Survived", "NoCoverage")
+           and any(h in (m.get("description") or "") for h in MESSAGE_STRING_HINTS)]
+    summary["message_string_survivors"] = len(msg)
     if changed_ranges:
         scoped = diff_scope(mutants, changed_ranges)
         summary["diff"] = {"scoped_mutants": len(scoped), **diff_score(scoped)}
@@ -794,7 +864,7 @@ def tool_run(args, copy_dir, result):
             and not getattr(args, "skip_tool_install", False)):
         mutmut_venv = Path(copy_dir).parent / "tool"
         result["tool_install"] = run_command(
-            mutmut_tool_install_command(result["version"], mutmut_venv),
+            mutmut_tool_install_command(result["version"], mutmut_venv, getattr(args, "test_deps", None)),
             copy_dir, args.timeout)
         if not result["tool_install"]["passed"]:
             result["notes"].append(
@@ -828,7 +898,7 @@ def tool_run(args, copy_dir, result):
     if args.tool in ("mutmut", "stryker-net", "cargo-mutants") and mutmut_venv is None and not getattr(
             args, "skip_tool_install", False):
         tool_dir = Path(copy_dir).parent / "tool"
-        install = (mutmut_tool_install_command(result["version"], tool_dir)
+        install = (mutmut_tool_install_command(result["version"], tool_dir, getattr(args, "test_deps", None))
                    if args.tool == "mutmut" else
                    cargo_mutants_tool_install_command(
                        result["version"], tool_dir)
@@ -859,13 +929,18 @@ def tool_run(args, copy_dir, result):
                 return 3
     if mutmut_venv is not None:
         result["mutmut_config"] = ensure_mutmut_config(copy_dir, args)
+    if args.tool == "stryker" and (result.get("js") or {}).get("manager") == "pnpm":
+        result["pnpm_plugin_config"] = ensure_pnpm_stryker_config(
+            copy_dir, getattr(args, "test_runner", None))
     command = mutation_command(args.tool, result["version"], copy_dir, args)
     result["mutation"] = run_command(command, copy_dir, args.timeout)
     report = find_report(args.tool, copy_dir)
     if report is None:
+        tail = (result["mutation"].get("output_tail") or "").strip()
         result["notes"].append(
             f"no report found after mutation command "
-            f"(exit {result['mutation']['exit_code']})")
+            f"(exit {result['mutation']['exit_code']}); "
+            f"tool output tail: {tail[-1000:]}")
         return 3
     result["report_path"] = str(report)
     normalise = {"pit": normalise_pit, "mutmut": normalise_mutmut,
@@ -928,7 +1003,7 @@ def build_plan(args):
             if args.tool == "stryker"
             and not getattr(args, "skip_install", False) else None),
         "tool_install_command": (
-            mutmut_tool_install_command(version, "<temp>/tool")
+            mutmut_tool_install_command(version, "<temp>/tool", getattr(args, "test_deps", None))
             if args.tool == "mutmut"
             and not getattr(args, "skip_tool_install", False) else
             stryker_net_tool_install_command(version, "<temp>/tool")
@@ -951,6 +1026,7 @@ def build_plan(args):
             "source_paths": _csv(getattr(args, "source_paths", None)),
             "only_mutate": _csv(getattr(args, "only_mutate", None)),
             "test_files": _csv(getattr(args, "test_files", None)),
+            "test_deps": _csv(getattr(args, "test_deps", None)),
         } if args.tool == "mutmut" else None),
         "stryker_net": ({
             "project_file": getattr(args, "project_file", None),
@@ -1006,6 +1082,9 @@ def main(argv=None):
     parser.add_argument("--preflight", help="reference test command override")
     parser.add_argument("--changed-ranges", help="changed_ranges.json path")
     parser.add_argument("--timeout", type=int, help="per-command timeout, seconds")
+    parser.add_argument("--test-deps",
+                        help="mutmut: extra test dependencies (comma list) "
+                             "installed into the tool venv, e.g. hypothesis")
     parser.add_argument("--rerun", action="store_true",
                         help="run twice; verdict changes are marked unstable")
     parser.add_argument("--skip-install", action="store_true",

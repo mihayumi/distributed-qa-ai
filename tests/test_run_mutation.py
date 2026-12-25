@@ -69,7 +69,7 @@ class DryRunTest(unittest.TestCase):
             version = preflight = changed_ranges = None
             rerun = skip_install = False
         plan = build_plan(Args())
-        self.assertIn("@stryker-mutator/core@10.1.1",
+        self.assertIn("@stryker-mutator/core@10.2.0",
                       plan["tool_install_command"])
         self.assertIn("--reporters clear-text,json", plan["mutation_command"])
         self.assertIn("--ignorePatterns .claude,.agents",
@@ -88,7 +88,7 @@ class DryRunTest(unittest.TestCase):
             ignore_patterns = ["docs,examples"]
             concurrency = 2
         plan = build_plan(Args())
-        self.assertIn("@stryker-mutator/vitest-runner@10.1.1",
+        self.assertIn("@stryker-mutator/vitest-runner@10.2.0",
                       plan["tool_install_command"])
         self.assertTrue(plan["install_command"].endswith("--ignore-scripts"))
         self.assertIn("--testRunner vitest", plan["mutation_command"])
@@ -339,7 +339,9 @@ class JsDiscoveryTest(unittest.TestCase):
 class TestRunnerCompatTest(unittest.TestCase):
     def test_known_ranges(self):
         cases = [("vitest", "^4.1.0", "compatible"),
-                 ("vitest", "^5.0.0", "incompatible"),
+                 ("vitest", "^5.0.0", "compatible"),
+                 ("vitest", "^6.0.0", "incompatible"),
+                 ("tap", "^16.0.0", "compatible"),
                  ("mocha", "^11.0.0", "compatible"),
                  ("mocha", "^12.0.0", "incompatible"),
                  ("jest", "^29.7.0", "compatible"),
@@ -516,3 +518,46 @@ class CargoMutantsAdapterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HundredRepoFixesTest(unittest.TestCase):
+    def test_find_report_ignores_schema_and_node_modules(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "node_modules" / "x").mkdir(parents=True)
+            (root / "node_modules" / "x" / "mutation.json").write_text(
+                '{"files": {}}')
+            (root / "mutation-testing-report-schema.json").write_text('{}')
+            self.assertIsNone(run_mutation.find_report("stryker", root))
+            (root / "reports" / "mutation").mkdir(parents=True)
+            good = root / "reports" / "mutation" / "mutation.json"
+            good.write_text('{"files": {}}')
+            self.assertEqual(run_mutation.find_report("stryker", root), good)
+
+    def test_copy_keeps_src_bin_for_js(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "proj"; (src / "src" / "bin").mkdir(parents=True)
+            (src / "src" / "bin" / "cli.js").write_text("x")
+            (src / "bin").mkdir(); (src / "bin" / "tool").write_text("y")
+            dest = run_mutation.copy_project(src, Path(td) / "copy", "stryker")
+            self.assertTrue((dest / "src" / "bin" / "cli.js").is_file())
+            self.assertTrue((dest / "bin" / "tool").is_file())
+            dest2 = run_mutation.copy_project(src, Path(td) / "copy2", "stryker-net")
+            self.assertFalse((dest2 / "bin").exists())
+            self.assertTrue((dest2 / "src" / "bin" / "cli.js").is_file())
+
+    def test_compat_table_vitest5_and_tap(self):
+        self.assertEqual(run_mutation.TEST_RUNNER_COMPAT["vitest"][1], "6.0.0")
+        self.assertIn("tap", run_mutation.TEST_RUNNER_COMPAT)
+        self.assertEqual(run_mutation.DEFAULT_VERSIONS["stryker"], "10.2.0")
+
+    def test_mutmut_test_deps_in_install_command(self):
+        cmd = run_mutation.mutmut_tool_install_command(
+            "3.10.0", "/tmp/tool", "hypothesis,pytest-asyncio")
+        self.assertIn("hypothesis", cmd)
+
+    def test_pnpm_config_written_in_copy(self):
+        with tempfile.TemporaryDirectory() as td:
+            note = run_mutation.ensure_pnpm_stryker_config(td, "vitest")
+            self.assertIn("appendPlugins", (Path(td) / "stryker.config.mjs").read_text())
+            self.assertIn("vitest-runner", note)

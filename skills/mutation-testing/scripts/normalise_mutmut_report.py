@@ -41,7 +41,8 @@ def normalise(mutants_dir):
                 "status": status,
                 "mutator": key.rsplit("__mutmut_", 1)[0].rsplit(".", 1)[-1],
                 "description": key,
-                "killing_tests": [],
+                "killing_tests": [],  # mutmut does not record them
+                "exit_code": exit_code,
                 "detected": status in ("Killed", "Timeout"),
             })
     return mutants

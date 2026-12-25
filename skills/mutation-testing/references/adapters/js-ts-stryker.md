@@ -79,3 +79,15 @@ python3 scripts/diff_score.py mutants.json ranges.json
 `ranges.json` looks like `{"src/reservation.ts": [[9, 27]]}`. A mutant counts
 when its first line is in a range, so also check multi-line expressions that
 start above a changed line.
+
+## Runner notes (evidence-based)
+
+- tap has an official runner plugin; verify a plugin exists before
+  stopping as "unknown runner".
+- node:test has no Stryker runner: fall back to manual claim mutants,
+  labelled small-n.
+- Declared runner is not always the used runner: inspect test
+  imports/scripts, not only devDependencies.
+- pnpm isolated layout: the runner writes a minimal
+  `stryker.config.mjs` with `appendPlugins` in the copy only.
+- TypeScript >=7 requires Stryker >=10.2.0 (pinned default).

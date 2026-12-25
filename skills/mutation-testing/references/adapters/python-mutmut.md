@@ -56,3 +56,10 @@ reuse is not diff scoping.
   reported as RuntimeError — investigate, do not count them as kills.
 - Dependency installation and tests execute project code: use a
   sandbox without credentials for code you do not trust.
+
+## Test dependencies
+
+If `conftest.py` imports test-only packages (e.g. hypothesis), pass
+`--test-deps hypothesis,...`: they install into the tool venv outside
+the copy, recorded in `result.json`. Suspicious mutants keep their
+raw `exit_code` in the report for post-hoc investigation.

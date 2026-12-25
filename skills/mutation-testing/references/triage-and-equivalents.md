@@ -51,3 +51,11 @@ denominator — report score with and without them, labelled.
 - Watch Goodhart signals: assertion-free tests, tautologies, exclusions of
   hard files, threshold-lowering, deleting code paths to raise the score.
 - A plateau on a bloated class is a design finding, not a test-count problem.
+
+## Message-string bucket
+
+Survivors on error/warning message lines (tests assert the exception
+type, not the prose) are bucketed separately as
+`message_string_survivors` before quoting a headline score. They are
+low-value by default; only witness one when the message itself is a
+contract (API error text, CLI output users parse).
