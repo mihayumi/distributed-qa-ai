@@ -1,5 +1,10 @@
 ---
 name: mutation-testing
+license: MIT
+compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Tested adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python).
+metadata:
+  author: Michelee Ayumi Murai
+  version: 0.2.0
 description: Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, mutmut or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.
 ---
 
@@ -36,7 +41,11 @@ Inspect the repository first. Do not assume a tool.
    and existing config. If yes, use that tool and its conventions. Never
    replace a working setup without the user's explicit approval.
 2. What is the language and build system? That bounds the options; load the
-   matching adapter from `references/adapters/` when one exists.
+   matching adapter when one exists — load exactly one of:
+   `references/adapters/jvm-pit.md` for Java/JVM,
+   `references/adapters/js-ts-stryker.md` for JavaScript/TypeScript,
+   `references/adapters/python-mutmut.md` for Python. For other stacks,
+   no adapter exists yet: use the tool-selection criteria in Step 2.
 3. How are tests normally run here, and are they green, deterministic and
    reasonably fast? Mutation on a red or flaky suite is meaningless. Fix or
    quarantine first; say so plainly if preflight fails.
@@ -188,3 +197,29 @@ a score.
 Success is not the score. Success is accepted witness tests per survivor
 shown, and survivor precision — the share of findings a human judges to be
 real gaps.
+
+## Gotchas
+
+- Incremental result-cache reuse is not diff scoping; recompute the diff
+  score from the report (Step 3).
+- A red, flaky or slow preflight invalidates the run — fix or quarantine
+  first, never mutate on top of it.
+- mutmut can report "suspicious" mutants (timeout-like outcomes); never
+  count them as killed. Investigate or report them separately.
+- Equivalent mutants need a written reason and confidence; silently
+  removing them from the denominator inflates the score.
+- Coverage gain is not mutation evidence. Never present one as the other.
+- If no mutant falls inside the diff, report "no mutants in diff" —
+  never 0% or 100%.
+
+## Example report (shape only, fictional numbers)
+
+```text
+Mode: diff | Tool: mutmut 3.10.0 (pinned) | Base: main...HEAD
+Scope: 2 files, 41 mutants in diff
+Killed 33 | Survived 5 | No coverage 2 | Equivalent 1 (reason recorded)
+Diff score: 33/40 = 82.5% (equivalents excluded, labelled)
+Top survivor: guard `>= 8` -> `> 8` in password validation — no test
+uses exactly 8 characters. Witness: boundary test at exactly 8.
+Runtime: 3m12s | Repo diff: none (witness test proposed, awaiting approval)
+```

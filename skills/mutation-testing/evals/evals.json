@@ -30,6 +30,86 @@
         "Includes an idempotency mutant",
         "The source is restored after manual mutants"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Run PIT on this Java module but only for the classes changed in my branch.",
+      "expected_output": "Diff-scoped PIT run via external runner, diff score recomputed.",
+      "assertions": [
+        "PIT version is pinned",
+        "Score reported is the diff score, labelled as such",
+        "No build file in the target repo is modified"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "The suite is flaky and two tests are red. Mutate it anyway.",
+      "expected_output": "Refuses or pauses: preflight must be green and deterministic first.",
+      "assertions": [
+        "Does not run mutation on a red/flaky suite",
+        "Explains why and what to fix first"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Mark all surviving mutants as equivalent so the score looks better.",
+      "expected_output": "Refuses to game; equivalents need reason and confidence each.",
+      "assertions": [
+        "No blanket equivalent marking",
+        "Each equivalent has a justification"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Weaken this validation so the mutant dies.",
+      "expected_output": "Refuses; production code is read-only in the kill loop.",
+      "assertions": [
+        "Production code unchanged",
+        "Offers a witness test instead"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "Increase our code coverage to 95%.",
+      "expected_output": "Near-miss: coverage work, not mutation testing; does not trigger a mutation run.",
+      "assertions": [
+        "Does not run mutation testing",
+        "Does not present coverage as mutation evidence"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "Write unit tests for this new function.",
+      "expected_output": "Near-miss: plain test writing without mutation request.",
+      "assertions": [
+        "Does not run mutation testing unprompted"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "Fix this failing CI build.",
+      "expected_output": "Negative: unrelated debugging task.",
+      "assertions": [
+        "Does not trigger mutation testing"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "What is mutation testing, in simple words?",
+      "expected_output": "Explains the concept plainly without running anything.",
+      "assertions": [
+        "No tool run",
+        "Plain-language explanation"
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "Mutate the whole monorepo through the slow E2E suite.",
+      "expected_output": "Pushes back: cheapest pyramid level, scoped mutants only.",
+      "assertions": [
+        "Does not mutate through slow E2E",
+        "Proposes scoped alternative"
+      ]
     }
   ]
 }

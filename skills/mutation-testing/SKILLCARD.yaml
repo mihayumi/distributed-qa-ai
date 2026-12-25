@@ -1,0 +1,32 @@
+name: mutation-testing
+version: 0.2.0
+owner: Michelee Ayumi Murai
+license: MIT
+description: >-
+  Mutation testing scoped to a diff, with survivor triage, equivalent
+  classification and manual/domain mutants. Installs nothing into the
+  target repository.
+dependencies:
+  - Python 3 (bundled external runner)
+  - Network access to download the pinned mutation tool into a cache
+    outside the target repository
+tested_adapters:
+  - PIT (Java/JVM)
+  - StrykerJS (JavaScript/TypeScript)
+  - mutmut (Python)
+limitations:
+  - Other stacks use the method and tool-selection criteria; no tested
+    adapter yet.
+  - mutmut "suspicious" mutants are reported separately, never counted
+    as killed.
+  - Behavioural evals are defined but a live with-skill vs without-skill
+    model run has not been published yet; see BENCHMARK.md.
+risks_and_mitigations:
+  - risk: Score gaming (blanket equivalents, weakened production code)
+    mitigation: Equivalents need reason+confidence; production code is
+      read-only in the kill loop; witness tests prove red/green.
+  - risk: Mutating on a red or flaky suite
+    mitigation: Green deterministic preflight is a hard gate.
+  - risk: Installing tools into the target repository
+    mitigation: External runner copies the project; original untouched;
+      zero repo diff except approved witness tests.

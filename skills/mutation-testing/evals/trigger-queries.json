@@ -1,0 +1,86 @@
+{
+  "description_under_test": "frontmatter description of skills/mutation-testing/SKILL.md",
+  "method": "Labelled queries; trigger rate measured with a deterministic keyword proxy over the description triggers (mutation, PIT, Stryker, mutmut, mutation score, tests catch bugs, test quality of a pull request). Proxy only \u2014 not a live model trigger measurement.",
+  "queries": [
+    {
+      "query": "Do my tests actually catch bugs?",
+      "should_trigger": true
+    },
+    {
+      "query": "Run mutation testing on this PR",
+      "should_trigger": true
+    },
+    {
+      "query": "What is our mutation score on the diff?",
+      "should_trigger": true
+    },
+    {
+      "query": "Set up PIT for this Java project",
+      "should_trigger": true
+    },
+    {
+      "query": "Stryker survivors are piling up, triage them",
+      "should_trigger": true
+    },
+    {
+      "query": "Check the idempotency tests with manual mutants",
+      "should_trigger": true
+    },
+    {
+      "query": "mutmut says 46 survived, which ones matter?",
+      "should_trigger": true
+    },
+    {
+      "query": "Review the test quality of this pull request",
+      "should_trigger": true
+    },
+    {
+      "query": "Kill these surviving mutants with witness tests",
+      "should_trigger": true
+    },
+    {
+      "query": "Is this boundary condition tested? Mutate it and see",
+      "should_trigger": true
+    },
+    {
+      "query": "Increase code coverage to 95%",
+      "should_trigger": false
+    },
+    {
+      "query": "Write unit tests for this function",
+      "should_trigger": false
+    },
+    {
+      "query": "Fix the failing CI build",
+      "should_trigger": false
+    },
+    {
+      "query": "Refactor this class for readability",
+      "should_trigger": false
+    },
+    {
+      "query": "Add a loading spinner to the page",
+      "should_trigger": false
+    },
+    {
+      "query": "Review this PR for style issues",
+      "should_trigger": false
+    },
+    {
+      "query": "What does this error message mean?",
+      "should_trigger": false
+    },
+    {
+      "query": "Set up linting for the repo",
+      "should_trigger": false
+    },
+    {
+      "query": "Write a README for this project",
+      "should_trigger": false
+    },
+    {
+      "query": "Profile why this endpoint is slow",
+      "should_trigger": false
+    }
+  ]
+}
