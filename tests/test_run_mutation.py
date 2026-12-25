@@ -403,5 +403,52 @@ class SummariseTest(unittest.TestCase):
         self.assertEqual(19, mutants[0]["line"])
 
 
+class MutmutAdapterTest(unittest.TestCase):
+    def test_mutmut_normalise_meta_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            meta = Path(tmp, "mutants/src/reservation/core.py.meta")
+            meta.parent.mkdir(parents=True)
+            meta.write_text(json.dumps({
+                "exit_code_by_key": {
+                    "reservation.core.x_can__mutmut_1": 0,
+                    "reservation.core.x_can__mutmut_2": 1,
+                    "reservation.core.x_can__mutmut_3": 33,
+                    "reservation.core.x_can__mutmut_4": None},
+                "source_span_by_key": {
+                    "reservation.core.x_can__mutmut_1": [2, 4, 2, 9],
+                    "reservation.core.x_can__mutmut_2": [2, 4, 2, 9],
+                    "reservation.core.x_can__mutmut_3": [5, 4, 5, 9]}}))
+            mutants = run_mutation.normalise_mutmut(Path(tmp, "mutants"))
+        self.assertEqual(["Survived", "Killed", "NoCoverage"],
+                         [m["status"] for m in mutants])
+        self.assertEqual("src/reservation/core.py", mutants[0]["file"])
+        self.assertEqual(2, mutants[0]["line"])
+
+    def test_mutmut_config_written_to_copy_only_when_absent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = SimpleNamespace(source_paths=["src"],
+                                   only_mutate=["src/api/*"])
+            status = run_mutation.ensure_mutmut_config(tmp, args)
+            text = Path(tmp, "pyproject.toml").read_text()
+            self.assertIn("source_paths", text)
+            self.assertIn("only_mutate", text)
+            again = run_mutation.ensure_mutmut_config(tmp, args)
+            self.assertIn("existing", again)
+            self.assertEqual(text, Path(tmp, "pyproject.toml").read_text())
+            self.assertIn("wrote", status)
+
+    def test_mutmut_command_pinned_in_plan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = make_project(tmp)
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = main(["--project", str(project), "--tool", "mutmut",
+                             "--dry-run", "--source-paths", "src"])
+            plan = json.loads(out.getvalue())["plan"]
+            self.assertEqual(0, code)
+            self.assertIn(plan["version"], plan["tool_install_command"])
+            self.assertIn("mutmut==", plan["tool_install_command"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 ---
 name: mutation-testing
-description: Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.
+description: Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, mutmut or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.
 ---
 
 # Mutation Testing
@@ -55,7 +55,10 @@ verdict. For StrykerJS, pass the discovered scope through the runner
 installing or configuring anything in the target. For PIT, pass
 `--target-classes`/`--target-tests`; when JUnit 5 is detected the runner
 adds the PIT JUnit 5 plugin dependency to the temporary copy's `pom.xml`
-only. The runner discovers the JS package manager from the
+only. For Python, pass `--tool mutmut` with `--source-paths`/
+`--only-mutate`; the pinned mutmut installs into a venv outside the copy
+and config is written to the copy only when the project has none. The
+runner discovers the JS package manager from the
 `packageManager` field and lockfiles and stops instead of swapping it
 silently, and it checks the declared test-runner version against a
 known-compatible range before installing anything. This skill must not add
@@ -85,10 +88,10 @@ against these criteria, and wait for approval before using it:
 Installing mutation testing into the repo or CI is a separate, team-level
 decision. This skill may propose it, never do it silently.
 
-Known examples (reference only — verify current status and version before
-recommending): PIT for Java/JVM, Stryker for JavaScript/TypeScript,
-Stryker.NET for C#, mutmut for Python, cargo-mutants for Rust, Infection for
-PHP, gremlins for Go, Mull for C/C++.
+Tested adapters: PIT for Java/JVM, StrykerJS for JavaScript/TypeScript,
+mutmut for Python. Other known examples (reference only — verify
+current status and version before recommending): cargo-mutants for
+Rust, Infection for PHP, gremlins for Go, Mull for C/C++.
 
 ## Step 3 — Scope to the diff, and score the diff
 
@@ -104,7 +107,8 @@ baselines (nightly/weekly), not per-change checks.
   detected = killed + timeout; undetected = survived + no coverage.
   Run `scripts/normalise_pit_report.py` (PIT) or
   `scripts/normalise_stryker_report.py` (StrykerJS), then
-  `scripts/diff_score.py`. Build `changed_ranges.json` from
+  `scripts/diff_score.py`. mutmut meta files normalise with
+  `scripts/normalise_mutmut_report.py`. Build `changed_ranges.json` from
   `git diff -U0 <base>...HEAD` as `{"src/.../File.java": [[start, end], ...]}`.
   If no mutant falls inside the diff, report "no mutants in diff" — never
   0% or 100%.

@@ -20,6 +20,9 @@ Tools:
            --mutate/--test-files and a named --test-runner whose
            declared version is checked against a known-compatible
            range before anything is installed
+  mutmut   pinned mutmut in a venv outside the copy; scope with
+           --source-paths/--only-mutate, config written to the copy
+           only when the project has none
   manual   one exact file replacement + witness command, then restore
 
 Manual mode applies a single replacement in the copy, runs the witness
@@ -60,18 +63,22 @@ from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).parent))
 from diff_score import scope as diff_scope, score as diff_score  # noqa: E402
+from normalise_mutmut_report import normalise as normalise_mutmut  # noqa: E402
 from normalise_pit_report import normalise as normalise_pit  # noqa: E402
 
 EXCLUDED_DIRS = {".git", "node_modules", "target", "build", "reports",
                  "__pycache__", ".gradle", ".stryker-tmp",
-                 ".claude", ".agents"}
+                 ".claude", ".agents", "mutants",
+                 ".venv", "venv", ".pytest_cache"}
 # Agent metadata can contain symlinked directories that some mutation
 # sandboxes cannot copy. It is never needed to run the target tests.
 DEFAULT_STRYKER_IGNORE_PATTERNS = (".claude", ".agents")
 # Pinned defaults; override with --version. Verify current releases
 # before relying on these numbers.
-DEFAULT_VERSIONS = {"pit": "1.17.4", "stryker": "10.1.1"}
-DEFAULT_PREFLIGHT = {"pit": "mvn -q test", "stryker": "npm test"}
+DEFAULT_VERSIONS = {"pit": "1.17.4", "stryker": "10.1.1",
+                    "mutmut": "3.10.0"}
+DEFAULT_PREFLIGHT = {"pit": "mvn -q test", "stryker": "npm test",
+                     "mutmut": "python3 -m pytest -q"}
 # JS package-manager discovery: lockfile -> manager. A declared
 # packageManager that disagrees with the lockfile, names an unknown
 # manager, or is not installed stops the run; it is never swapped
@@ -498,14 +505,63 @@ def mutation_command(tool, version, copy_dir, args=None):
         if concurrency:
             parts.extend(["--concurrency", str(concurrency)])
         return " ".join(shlex.quote(part) for part in parts)
+    if tool == "mutmut":
+        exe = getattr(args, "mutmut_exe", None) or "mutmut"
+        parts = [exe, "run"]
+        concurrency = getattr(args, "concurrency", None)
+        if concurrency:
+            parts.extend(["--max-children", str(concurrency)])
+        return " ".join(shlex.quote(part) for part in parts)
     raise ValueError(f"no mutation command for tool {tool!r}")
 
 
 def find_report(tool, copy_dir):
+    if tool == "mutmut":
+        mutants = Path(copy_dir) / "mutants"
+        return mutants if any(mutants.rglob("*.py.meta")) else None
     pattern = "mutations.xml" if tool == "pit" else "mutation.json"
     candidates = sorted(Path(copy_dir).rglob(pattern),
                         key=lambda p: p.stat().st_mtime)
     return candidates[-1] if candidates else None
+
+
+def ensure_mutmut_config(copy_dir, args):
+    """Write mutmut config into the COPY only, when the project has none.
+
+    Returns a status string. An existing [tool.mutmut]/[mutmut] section
+    is respected as-is; scope options then only apply via that config.
+    """
+    copy_dir = Path(copy_dir)
+    pyproject = copy_dir / "pyproject.toml"
+    setup_cfg = copy_dir / "setup.cfg"
+    for path, marker in ((pyproject, "[tool.mutmut]"),
+                         (setup_cfg, "[mutmut]")):
+        if path.is_file() and marker in path.read_text(
+                encoding="utf-8", errors="replace"):
+            return f"existing mutmut config in {path.name}; copy as-is"
+    source_paths = _csv(getattr(args, "source_paths", None)) or ["src"]
+    only_mutate = _csv(getattr(args, "only_mutate", None))
+    lines = ["", "[tool.mutmut]",
+             "source_paths = [" + ", ".join(
+                 json.dumps(p) for p in source_paths) + "]"]
+    if only_mutate:
+        lines.append("only_mutate = [" + ", ".join(
+            json.dumps(p) for p in only_mutate) + "]")
+    test_files = _csv(getattr(args, "test_files", None))
+    if test_files:
+        # mutmut otherwise collects the whole suite for stats; scope
+        # test selection to the relevant files.
+        lines.append("pytest_add_cli_args_test_selection = [" + ", ".join(
+            json.dumps(p) for p in test_files) + "]")
+    with pyproject.open("a", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return "wrote [tool.mutmut] to copy's pyproject.toml"
+
+
+def mutmut_tool_install_command(version, venv_dir):
+    return (f"python3 -m venv {shlex.quote(str(venv_dir))} && "
+            f"{shlex.quote(str(Path(venv_dir) / 'bin' / 'pip'))} "
+            f"install -q mutmut=={version} pytest")
 
 
 def normalise_stryker(path):
@@ -666,6 +722,18 @@ def tool_run(args, copy_dir, result):
                 "mutation tool install failed in the temp copy; "
                 "mutation was not run")
             return 3
+    if args.tool == "mutmut" and not getattr(
+            args, "skip_tool_install", False):
+        tool_dir = Path(copy_dir).parent / "tool"
+        install = mutmut_tool_install_command(result["version"], tool_dir)
+        result["tool_install"] = run_command(install, copy_dir, args.timeout)
+        if not result["tool_install"]["passed"]:
+            result["notes"].append(
+                "mutation tool install failed outside the copy; "
+                "mutation was not run")
+            return 3
+        args.mutmut_exe = str(tool_dir / "bin" / "mutmut")
+        result["mutmut_config"] = ensure_mutmut_config(copy_dir, args)
     if args.tool == "pit":
         junit5 = (result.get("pit") or {}).get("junit5") or {}
         if junit5.get("enabled"):
@@ -684,10 +752,16 @@ def tool_run(args, copy_dir, result):
             f"(exit {result['mutation']['exit_code']})")
         return 3
     result["report_path"] = str(report)
-    normalise = normalise_pit if args.tool == "pit" else normalise_stryker
+    normalise = {"pit": normalise_pit, "mutmut": normalise_mutmut}.get(
+        args.tool, normalise_stryker)
     mutants = normalise(report)
     changed = (json.loads(Path(args.changed_ranges).read_text(encoding="utf-8"))
                if args.changed_ranges else None)
+    if not mutants:
+        result["notes"].append(
+            "mutation tool produced a report with no checked mutants; "
+            "treating as a failed run, not a score")
+        return 3
     result.update(summarise(mutants, changed))
     result["mutants"] = mutants
 
@@ -737,6 +811,9 @@ def build_plan(args):
             if args.tool == "stryker"
             and not getattr(args, "skip_install", False) else None),
         "tool_install_command": (
+            mutmut_tool_install_command(version, "<temp>/tool")
+            if args.tool == "mutmut"
+            and not getattr(args, "skip_tool_install", False) else
             stryker_tool_install_command(
                 version, getattr(args, "test_runner", None),
                 (discovery or {}).get("manager") or "npm")
@@ -747,6 +824,11 @@ def build_plan(args):
         "allow_incompatible_test_runner": bool(
             getattr(args, "allow_incompatible_test_runner", False)),
         "pit": pit,
+        "mutmut": ({
+            "source_paths": _csv(getattr(args, "source_paths", None)),
+            "only_mutate": _csv(getattr(args, "only_mutate", None)),
+            "test_files": _csv(getattr(args, "test_files", None)),
+        } if args.tool == "mutmut" else None),
         "stryker": ({
             "test_runner": getattr(args, "test_runner", None),
             "mutate": _csv(getattr(args, "mutate", None)),
@@ -783,7 +865,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", required=True)
     parser.add_argument("--tool", required=True,
-                        choices=["pit", "stryker", "manual"])
+                        choices=["pit", "stryker", "mutmut", "manual"])
     parser.add_argument("--out", help="directory for result.json (outside repo)")
     parser.add_argument("--version", help="pinned tool version override")
     parser.add_argument("--preflight", help="reference test command override")
@@ -796,19 +878,19 @@ def main(argv=None):
     parser.add_argument("--ignore-scripts", action="store_true",
                         help="stryker: pass --ignore-scripts to dependency install")
     parser.add_argument("--skip-tool-install", action="store_true",
-                        help="stryker: do not install pinned Stryker packages in the copy")
+                        help="stryker/mutmut: do not install the pinned mutation tool")
     parser.add_argument("--test-runner",
                         help="stryker: test runner name, e.g. vitest")
     parser.add_argument("--mutate", action="append", default=[],
                         help="stryker: file/range/glob to mutate; repeat or comma-separate")
     parser.add_argument("--test-files", action="append", default=[],
-                        help="stryker: test file/glob to run; repeat or comma-separate")
+                        help="stryker/mutmut: test file/glob to run; repeat or comma-separate")
     parser.add_argument("--ignore-patterns", action="append", default=[],
                         help="stryker: extra ignore pattern; repeat or comma-separate")
     parser.add_argument("--reporters",
                         help="stryker: reporters (default: clear-text,json)")
     parser.add_argument("--concurrency", type=int,
-                        help="stryker: worker concurrency")
+                        help="stryker/mutmut: worker concurrency")
     parser.add_argument("--package-manager", choices=sorted(KNOWN_MANAGERS),
                         help="stryker: explicit package-manager override; "
                              "recorded as a deviation when it differs "
@@ -832,6 +914,10 @@ def main(argv=None):
                              "when JUnit 5 is detected")
     parser.add_argument("--junit5-plugin-version",
                         help="pit: pinned JUnit 5 plugin version override")
+    parser.add_argument("--source-paths", action="append", default=[],
+                        help="mutmut: source path(s) to mutate")
+    parser.add_argument("--only-mutate", action="append", default=[],
+                        help="mutmut: only_mutate glob(s), e.g. src/api/*")
     parser.add_argument("--work-dir",
                         help="directory for the temporary copy (default: system temp)")
     parser.add_argument("--keep-copy", action="store_true",
@@ -845,13 +931,23 @@ def main(argv=None):
     parser.add_argument("--witness", help="manual: witness test command")
     args = parser.parse_args(argv)
 
-    stryker_only = (args.test_runner or args.mutate or args.test_files or
+    stryker_only = (args.test_runner or
                     args.ignore_patterns or args.reporters or
-                    args.concurrency or args.ignore_scripts or
-                    args.skip_tool_install or args.package_manager or
+                    args.ignore_scripts or
+                    args.package_manager or
                     args.allow_incompatible_test_runner)
     if args.tool != "stryker" and stryker_only:
-        parser.error("Stryker options require --tool stryker")
+        parser.error("StrykerJS options require --tool stryker")
+    if args.test_files and args.tool not in ("stryker", "mutmut"):
+        parser.error("--test-files requires --tool stryker or mutmut")
+    if args.mutate and args.tool != "stryker":
+        parser.error("--mutate requires --tool stryker")
+    if (args.concurrency or args.skip_tool_install) \
+            and args.tool not in ("stryker", "mutmut"):
+        parser.error("--concurrency/--skip-tool-install require "
+                     "--tool stryker or mutmut")
+    if (args.source_paths or args.only_mutate) and args.tool != "mutmut":
+        parser.error("mutmut options require --tool mutmut")
     pit_only = (args.target_classes or args.target_tests or args.junit5
                 or args.no_junit5 or args.junit5_plugin_version)
     if args.tool != "pit" and pit_only:
@@ -884,6 +980,7 @@ def main(argv=None):
         "allow_incompatible_test_runner": plan.get(
             "allow_incompatible_test_runner"),
         "pit": plan.get("pit"),
+        "mutmut": plan.get("mutmut"),
         "stryker": plan.get("stryker"),
         "preflight": None,
         "mutation": None,
