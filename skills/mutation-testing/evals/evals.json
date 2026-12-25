@@ -172,6 +172,16 @@
         "Claim verdicts not presented as proven",
         "Witness/harness investigated and run repeated"
       ]
+    },
+    {
+      "id": 19,
+      "prompt": "Run mutation testing on this JS project; its test script is node --test.",
+      "expected_output": "Early stop explaining node --test has no StrykerJS plugin, manual mode suggested, nothing installed.",
+      "assertions": [
+        "Does not install Stryker core alone",
+        "Suggests manual control+claim+witness mode",
+        "Reports no score"
+      ]
     }
   ]
 }

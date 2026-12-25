@@ -53,6 +53,8 @@ Exit codes: 0 run completed (survivors are findings, not failures),
 Stdlib only.
 """
 import argparse
+import os
+import platform
 import hashlib
 import json
 import re
@@ -144,11 +146,12 @@ def copy_project(project, dest, tool=None):
     return Path(dest)
 
 
-def run_command(command, cwd, timeout=None):
+def run_command(command, cwd, timeout=None, env=None):
     started = time.monotonic()
     try:
         proc = subprocess.run(command, shell=True, cwd=cwd, timeout=timeout,
-                              capture_output=True, text=True)
+                              capture_output=True, text=True,
+                              env={**os.environ, **env} if env else None)
         code, out = proc.returncode, (proc.stdout or "") + (proc.stderr or "")
     except subprocess.TimeoutExpired as exc:
         code, out = None, f"timeout after {timeout}s: {exc}"
@@ -253,11 +256,96 @@ def discover_js(project, override=None):
     else:
         discovery.update(manager="npm", source="default-no-signal")
     if discovery["manager"] and not shutil.which(discovery["manager"]):
+        version = discovery.get("declared_version")
+        remedy = ("corepack enable" if discovery["manager"] in
+                  ("pnpm", "yarn") else
+                  f"npx {discovery['manager']}@{version or 'latest'}")
         discovery["error"] = (
             f"package manager {discovery['manager']} is not installed "
-            "or not on PATH; refusing to swap it silently")
+            "or not on PATH; refusing to swap it silently. Remediation "
+            f"outside the repo: {remedy} (or install "
+            f"{discovery['manager']}{'@' + version if version else ''} "
+            "and re-run)")
         discovery["manager_unavailable"] = discovery["manager"]
     return discovery
+
+UNSUPPORTED_JS_RUNNERS = (("node --test", "node --test"),
+                          ("bun test", "bun test"),
+                          ("deno test", "deno test"))
+
+
+def detect_unsupported_js_runner(project):
+    """Runners with no StrykerJS plugin: stop early, suggest manual."""
+    script = (read_package_json(project).get("scripts") or {}).get("test") or ""
+    for needle, name in UNSUPPORTED_JS_RUNNERS:
+        if needle in script:
+            return {"runner": name, "test_script": script,
+                    "error": (f"test script uses {name}, which has no "
+                              "StrykerJS runner plugin; installing only "
+                              "the core would fail late. Use manual mode "
+                              "(control + claim + witness) or add a "
+                              "supported runner (vitest/jest/mocha/tap) "
+                              "in the project first")}
+    return None
+
+
+def disk_check(path, minimum_mb=500):
+    """Free-space check before installs; tmpfs ENOSPC is a known trap."""
+    target = Path(path) if path else Path(tempfile.gettempdir())
+    while not target.exists() and target.parent != target:
+        target = target.parent
+    free_mb = shutil.disk_usage(target).free // (1024 * 1024)
+    return {"path": str(target), "free_mb": free_mb,
+            "minimum_mb": minimum_mb, "ok": free_mb >= minimum_mb,
+            "error": (None if free_mb >= minimum_mb else
+                      f"only {free_mb}MB free at {target}; dependency "
+                      "installs can exceed small tmpfs. Pass --work-dir "
+                      "on a disk with more space")}
+
+
+def detect_windows_only_dotnet(project):
+    """TFMs that cannot run off Windows: net4x / *-windows only."""
+    if platform.system() == "Windows":
+        return None
+    tfms = []
+    for csproj in Path(project).rglob("*.csproj"):
+        if "obj" in csproj.parts or "bin" in csproj.parts:
+            continue
+        text = csproj.read_text(encoding="utf-8", errors="replace")
+        for m in re.finditer(r"<TargetFrameworks?>([^<]+)</", text):
+            tfms.extend(t.strip() for t in m.group(1).split(";") if t.strip())
+    if tfms and all(re.match(r"net4\d", t) or t.endswith("-windows")
+                    for t in tfms):
+        return {"tfms": sorted(set(tfms)),
+                "error": (f"test projects target only {', '.join(sorted(set(tfms)))}, "
+                          "which cannot run on this OS; use a Windows CI "
+                          "runner instead of installing locally")}
+    return None
+
+
+def mutmut_project_deps(project):
+    """How to install project deps into the tool venv, by manifest."""
+    project = Path(project)
+    if (project / "uv.lock").is_file():
+        kind = "uv"
+    elif (project / "poetry.lock").is_file():
+        kind = "poetry"
+    elif (project / "pyproject.toml").is_file() or (project / "setup.py").is_file():
+        kind = "pip"
+    elif (project / "requirements.txt").is_file():
+        kind = "requirements"
+    else:
+        return None
+    return {"manager": kind}
+
+
+def mutmut_deps_install_command(venv_dir, copy_dir, kind):
+    pip = shlex.quote(str(Path(venv_dir) / "bin" / "pip"))
+    if kind == "requirements":
+        return f"{pip} install -q -r {shlex.quote(str(Path(copy_dir) / 'requirements.txt'))}"
+    # uv/poetry/pip manifests all install via pip into the venv; the
+    # copy is editable so imports resolve to the mutated sources.
+    return f"{pip} install -q -e {shlex.quote(str(copy_dir))}"
 
 
 def install_command(copy_dir, ignore_scripts=False, discovery=None):
@@ -395,6 +483,7 @@ def pit_plan(args, version):
         version, getattr(args, "junit5_plugin_version", None))
     return {
         "version": version,
+        "module": getattr(args, "module", None),
         "target_classes": _csv(getattr(args, "target_classes", None)),
         "target_tests": _csv(getattr(args, "target_tests", None)),
         "junit5": {
@@ -501,7 +590,9 @@ def stryker_tool_install_command(version, test_runner=None, manager="npm"):
 def mutation_command(tool, version, copy_dir, args=None):
     if tool == "pit":
         reports = Path(copy_dir) / "target" / "pit-reports"
-        command = (f"mvn org.pitest:pitest-maven:{version}:mutationCoverage "
+        module = getattr(args, "module", None)
+        command = ((f"mvn -pl {shlex.quote(module)} " if module else "mvn ")
+                   + f"org.pitest:pitest-maven:{version}:mutationCoverage "
                    f"-DoutputFormats=XML "
                    f"-DreportsDirectory={shlex.quote(str(reports))} "
                    f"-DtimestampedReports=false")
@@ -776,10 +867,16 @@ def manual_run(args, copy_dir, result):
             f"(found {original.count(args.find)})")
     digest = hashlib.sha256(original.encode()).hexdigest()
 
-    result["preflight"] = run_command(args.witness, copy_dir, args.timeout)
+    cache_env = {"CARGO_TARGET_DIR": str(Path(copy_dir).parent / "cargo-target"),
+                 "GOCACHE": str(Path(copy_dir).parent / "go-cache"),
+                 "PYTHONDONTWRITEBYTECODE": "1"}
+    result["build_cache_isolated"] = sorted(cache_env)
+    result["preflight"] = run_command(args.witness, copy_dir, args.timeout,
+                                      env=cache_env)
     if not result["preflight"]["passed"]:
         result["notes"].append(
-            "witness failed on unmutated code; verdict would be meaningless")
+            "witness broken on unmutated code (not a red suite verdict): "
+            "fix the witness/harness first; no mutant verdict recorded")
         return 2
 
     verdicts = []
@@ -788,7 +885,7 @@ def manual_run(args, copy_dir, result):
                           encoding="utf-8")
         runs = 2 if args.rerun else 1
         for _ in range(runs):
-            run = run_command(args.witness, copy_dir, args.timeout)
+            run = run_command(args.witness, copy_dir, args.timeout, env=cache_env)
             result.setdefault("witness_runs", []).append(run)
             verdicts.append("Survived" if run["passed"] else "Killed")
     finally:
@@ -811,6 +908,34 @@ def manual_run(args, copy_dir, result):
 
 
 def default_preflight(args, result=None):
+    """Slice-scoped preflight when scope options are given.
+
+    A whole-suite preflight is fragile (performance/network tests);
+    the relevant tests of the slice must be green, the rest is
+    quarantine to report, not a reason to mutate on red.
+    """
+    test_files = _csv(getattr(args, "test_files", None))
+    if args.tool == "pit":
+        module = getattr(args, "module", None)
+        targets = _csv(getattr(args, "target_tests", None))
+        cmd = "mvn -q " + (f"-pl {shlex.quote(module)} -am " if module else "")
+        if targets:
+            cmd += "-Dtest=" + shlex.quote(",".join(targets)) + " "
+        return cmd + "test"
+    if args.tool == "stryker" and test_files and getattr(args, "test_runner", None):
+        manager = ((result or {}).get("js") or {}).get("manager") or "npm"
+        prefix = {"npm": "npx", "pnpm": "pnpm exec", "yarn": "yarn",
+                  "bun": "bunx"}.get(manager, "npx")
+        runner = args.test_runner
+        verb = "run " if runner == "vitest" else ""
+        return (f"{prefix} {runner} {verb}"
+                + " ".join(shlex.quote(f) for f in test_files)).strip()
+    if args.tool == "cargo-mutants" and _csv(getattr(args, "package", None)):
+        return "cargo test " + " ".join(
+            f"-p {shlex.quote(p)}" for p in _csv(args.package))
+    if args.tool == "stryker-net" and _csv(getattr(args, "test_project", None)):
+        return "dotnet test " + " ".join(
+            shlex.quote(p) for p in _csv(args.test_project))
     if args.tool == "stryker":
         manager = ((result or {}).get("js") or {}).get("manager")
         if manager == "bun":
@@ -821,6 +946,23 @@ def default_preflight(args, result=None):
 
 
 def tool_run(args, copy_dir, result):
+    disk = disk_check(getattr(args, "work_dir", None) or Path(copy_dir).parent)
+    result["disk"] = disk
+    if not disk["ok"]:
+        result["notes"].append(disk["error"])
+        return 3
+    if args.tool == "stryker":
+        unsupported = detect_unsupported_js_runner(args.project)
+        if unsupported and not getattr(args, "test_runner", None):
+            result["unsupported_runner"] = unsupported
+            result["notes"].append(unsupported["error"])
+            return 3
+    if args.tool == "stryker-net":
+        windows_only = detect_windows_only_dotnet(args.project)
+        if windows_only:
+            result["windows_only"] = windows_only
+            result["notes"].append(windows_only["error"])
+            return 3
     if args.tool == "stryker":
         discovery = result.get("js") or discover_js(
             args.project, getattr(args, "package_manager", None))
@@ -875,6 +1017,20 @@ def tool_run(args, copy_dir, result):
                 "preflight and mutation were not run")
             return 3
         args.mutmut_exe = str(mutmut_venv / "bin" / "mutmut")
+        deps = mutmut_project_deps(args.project)
+        if deps:
+            result["project_deps"] = deps
+            result["deps_install"] = run_command(
+                mutmut_deps_install_command(mutmut_venv, copy_dir,
+                                            deps["manager"]),
+                copy_dir, args.timeout)
+            if not result["deps_install"]["passed"]:
+                result["notes"].append(
+                    "project dependency install into the tool venv "
+                    f"failed ({deps['manager']} manifest); preflight "
+                    "collection would fail on missing imports, so "
+                    "mutation was not run")
+                return 3
     preflight_cmd = args.preflight or (
         mutmut_preflight_command(mutmut_venv, getattr(args, "test_files", None))
         if mutmut_venv else default_preflight(args, result))
@@ -925,8 +1081,10 @@ def tool_run(args, copy_dir, result):
         junit5 = (result.get("pit") or {}).get("junit5") or {}
         if junit5.get("enabled"):
             try:
+                pom_dir = (Path(copy_dir) / args.module
+                           if getattr(args, "module", None) else copy_dir)
                 junit5["copy_pom"] = ensure_pit_junit5_plugin(
-                    copy_dir, result["version"], junit5["plugin_version"])
+                    pom_dir, result["version"], junit5["plugin_version"])
             except (ValueError, OSError, ElementTree.ParseError) as exc:
                 result["notes"].append(str(exc))
                 return 3
@@ -938,6 +1096,14 @@ def tool_run(args, copy_dir, result):
     command = mutation_command(args.tool, result["version"], copy_dir, args)
     result["mutation"] = run_command(command, copy_dir, args.timeout)
     report = find_report(args.tool, copy_dir)
+    if not result["mutation"]["passed"]:
+        tail = (result["mutation"].get("output_tail") or "").strip()
+        result["notes"].append(
+            f"mutation command failed (exit "
+            f"{result['mutation']['exit_code']}); tool output tail: "
+            f"{tail[-1000:]}")
+        if report is None:
+            return 3
     if report is None:
         tail = (result["mutation"].get("output_tail") or "").strip()
         result["notes"].append(
@@ -987,6 +1153,11 @@ def build_plan(args):
                                  getattr(args, "test_runner", None))
               if args.tool == "stryker" else None)
     pit = pit_plan(args, version) if args.tool == "pit" else None
+    unsupported = (detect_unsupported_js_runner(args.project)
+                   if args.tool == "stryker"
+                   and not getattr(args, "test_runner", None) else None)
+    windows_only = (detect_windows_only_dotnet(args.project)
+                    if args.tool == "stryker-net" else None)
     plan = {
         "project": str(Path(args.project).resolve()),
         "tool": args.tool,
@@ -1021,6 +1192,11 @@ def build_plan(args):
             if args.tool == "stryker"
             and not getattr(args, "skip_tool_install", False) else None),
         "js": discovery,
+        "unsupported_runner": unsupported,
+        "windows_only": windows_only,
+        "disk": disk_check(getattr(args, "work_dir", None)),
+        "mutmut_project_deps": (mutmut_project_deps(args.project)
+                                if args.tool == "mutmut" else None),
         "test_runner_compat": compat,
         "allow_incompatible_test_runner": bool(
             getattr(args, "allow_incompatible_test_runner", False)),
@@ -1066,6 +1242,10 @@ def build_plan(args):
                       or "test-runner compatibility unknown")
     if pit and pit["junit5"].get("error"):
         errors.append(pit["junit5"]["error"])
+    if unsupported:
+        errors.append(unsupported["error"])
+    if windows_only:
+        errors.append(windows_only["error"])
     plan["error"] = "; ".join(errors) if errors else None
     if args.tool == "manual":
         plan["manual"] = {"file": args.file, "find": args.find,
@@ -1129,6 +1309,9 @@ def main(argv=None):
     parser.add_argument("--no-junit5", action="store_true",
                         help="pit: do not add the JUnit 5 plugin, even "
                              "when JUnit 5 is detected")
+    parser.add_argument("--module",
+                        help="pit: Maven module to scope preflight and "
+                             "mutation to (multi-module projects)")
     parser.add_argument("--junit5-plugin-version",
                         help="pit: pinned JUnit 5 plugin version override")
     parser.add_argument("--source-paths", action="append", default=[],
@@ -1183,7 +1366,7 @@ def main(argv=None):
     if (args.file_glob or args.package or args.in_diff) \
             and args.tool != "cargo-mutants":
         parser.error("cargo-mutants options require --tool cargo-mutants")
-    pit_only = (args.target_classes or args.target_tests or args.junit5
+    pit_only = (args.target_classes or args.target_tests or args.module or args.junit5
                 or args.no_junit5 or args.junit5_plugin_version)
     if args.tool != "pit" and pit_only:
         parser.error("PIT options require --tool pit")
@@ -1248,6 +1431,10 @@ def main(argv=None):
         result["notes"].append(f"error: {exc}")
         code = 4 if args.tool == "manual" else 3
     finally:
+        result["timings_s"] = {
+            k: result[k]["duration_s"] for k in
+            ("install", "tool_install", "deps_install", "preflight",
+             "mutation") if isinstance(result.get(k), dict)}
         result["finished_at"] = now()
         if args.keep_copy:
             result["copy_dir"] = str(copy_dir)

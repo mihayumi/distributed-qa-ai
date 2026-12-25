@@ -4,7 +4,7 @@ license: MIT
 compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#), cargo-mutants (Rust).
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.5.4
+  version: 0.5.5
 description: Runs mutation testing scoped to a diff, a module, a whole project, or a baseline audit of an existing test suite; triages surviving mutants, flags equivalents and proposes manual or domain mutants and witness tests. Use when the user asks whether tests really catch bugs, mentions mutation testing, teste mutante, mutação, PIT, Stryker, Stryker.NET, mutmut, cargo-mutants or mutation score, asks in Portuguese whether their tests catch bugs ("meus testes pegam bug?"), wants the test quality of a pull request reviewed, or wants to improve the existing unit tests of a whole project before new PRs. Not for coverage-only reports, load or end-to-end test generation, or fixing production bugs. Installs nothing into the target repository.
 ---
 
@@ -262,6 +262,22 @@ real gaps.
 - .NET: a VSTest/testhost hang, loopback failure or "no tests discovered"
   in a sandbox is an environment block, not a mutation result. Fall back
   to CI for the tool run and label local tool modes as blocked.
+- `node --test`, `bun test` and `deno test` have no StrykerJS runner
+  plugin: the runner stops early and suggests manual mode instead of
+  installing only the core and failing late.
+- Preflight is slice-scoped when scope options are given; performance
+  or network tests outside the slice are quarantine to report, never a
+  reason to mutate on a red slice.
+- Small tmpfs work dirs die with ENOSPC during installs: the runner
+  checks free space first and records install durations in
+  `timings_s`; pass `--work-dir` on real disk when it stops.
+- .NET test projects targeting only `net4x`/`*-windows` cannot run off
+  Windows; the runner says so at discovery — use a Windows CI runner.
+- Manual witness runs isolate build caches per copy; a witness that
+  fails on unmutated code is a broken witness, not a red suite.
+- Triage: use the repository's primary language (not the search
+  language) and per-language test patterns (C#/Kotlin/Android differ);
+  a name-pattern miss is not proof of no tests.
 - Baseline is not "mutate everything": DTOs, getters, generated code
   and config produce survivor noise, not findings. Classify first
   (`references/baseline.md`) and mutate what carries behaviour.

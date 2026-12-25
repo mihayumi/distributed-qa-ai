@@ -572,3 +572,62 @@ class PackageManagerWarningTest(unittest.TestCase):
             discovery = discover_js(tmp)
             self.assertEqual("pnpm", discovery["manager"])
             self.assertIn("no packageManager field", discovery["warning"])
+
+
+class DailyEvalFixesTest(unittest.TestCase):
+    def test_unsupported_js_runner_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for script, name in (("node --test", "node --test"),
+                                 ("bun test", "bun test"),
+                                 ("deno test -A", "deno test")):
+                Path(tmp, "package.json").write_text(json.dumps(
+                    {"scripts": {"test": script}}))
+                found = run_mutation.detect_unsupported_js_runner(tmp)
+                self.assertEqual(name, found["runner"])
+                self.assertIn("manual mode", found["error"])
+            Path(tmp, "package.json").write_text(json.dumps(
+                {"scripts": {"test": "vitest run"}}))
+            self.assertIsNone(run_mutation.detect_unsupported_js_runner(tmp))
+
+    def test_disk_check_threshold(self):
+        check = run_mutation.disk_check("/tmp", minimum_mb=10**9)
+        self.assertFalse(check["ok"])
+        self.assertIn("--work-dir", check["error"])
+
+    def test_windows_only_dotnet_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "App.Tests.csproj").write_text(
+                "<Project><PropertyGroup><TargetFrameworks>"
+                "net471;net7.0-windows</TargetFrameworks>"
+                "</PropertyGroup></Project>")
+            found = run_mutation.detect_windows_only_dotnet(tmp)
+            if run_mutation.platform.system() != "Windows":
+                self.assertIsNotNone(found)
+                self.assertIn("Windows CI", found["error"])
+
+    def test_mutmut_project_deps_by_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(run_mutation.mutmut_project_deps(tmp))
+            Path(tmp, "uv.lock").write_text("")
+            self.assertEqual("uv", run_mutation.mutmut_project_deps(tmp)["manager"])
+            cmd = run_mutation.mutmut_deps_install_command("/tmp/tool", tmp, "uv")
+            self.assertIn("install -q -e", cmd)
+
+    def test_pit_module_scopes_commands(self):
+        args = SimpleNamespace(tool="pit", module="core",
+                               target_tests=["com.example.FooTest"],
+                               target_classes=None, test_files=[],
+                               test_runner=None, package=[])
+        self.assertIn("-pl core -am", run_mutation.default_preflight(args))
+        self.assertIn("-Dtest=com.example.FooTest",
+                      run_mutation.default_preflight(args))
+        cmd = run_mutation.mutation_command("pit", "1.17.4", "/tmp/copy", args)
+        self.assertTrue(cmd.startswith("mvn -pl core org.pitest"))
+
+    def test_slice_scoped_preflights(self):
+        args = SimpleNamespace(tool="stryker", test_files=["src/a.test.ts"],
+                               test_runner="vitest", module=None,
+                               target_tests=[], package=[])
+        cmd = run_mutation.default_preflight(
+            args, {"js": {"manager": "pnpm"}})
+        self.assertEqual("pnpm exec vitest run src/a.test.ts", cmd)
