@@ -45,3 +45,23 @@ jobs:
           python3 $scripts/normalise_pit_report.py target/pit-reports/mutations.xml > mutants.json
           echo '{"src/main/java/com/example/pay/PaymentService.java":[[1,60]]}' > ranges.json
           python3 $scripts/diff_score.py mutants.json ranges.json
+  dotnet-stryker-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Stryker.NET demo through the external runner
+        run: |
+          python3 skills/mutation-testing/scripts/run_mutation.py \
+            --project demo/stryker-net-example --tool stryker-net \
+            --out /tmp/mutation-result \
+            --preflight "dotnet test tests/Reservation.Tests" \
+            --project-file Reservation.csproj \
+            --test-project tests/Reservation.Tests/Reservation.Tests.csproj \
+            --mutate "**/ReservationService.cs"
+          cat /tmp/mutation-result/result.json
