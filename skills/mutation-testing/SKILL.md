@@ -1,10 +1,10 @@
 ---
 name: mutation-testing
 license: MIT
-compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#; adapter and demo, CI proof pending).
+compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#).
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.3.0
+  version: 0.3.1
 description: Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, mutmut or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.
 ---
 
@@ -101,8 +101,8 @@ Installing mutation testing into the repo or CI is a separate, team-level
 decision. This skill may propose it, never do it silently.
 
 Adapters: PIT for Java/JVM, StrykerJS for JavaScript/TypeScript,
-mutmut for Python, and Stryker.NET for C# (adapter and demo; CI proof
-pending). Other known examples (reference only — verify
+mutmut for Python, and Stryker.NET for C# (adapter and demo, run in
+CI). Other known examples (reference only — verify
 current status and version before recommending): cargo-mutants for
 Rust, Infection for PHP, gremlins for Go, Mull for C/C++.
 
