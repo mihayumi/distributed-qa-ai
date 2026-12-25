@@ -583,6 +583,19 @@ def mutmut_tool_install_command(version, venv_dir):
             f"install -q mutmut=={version} pytest")
 
 
+def mutmut_preflight_command(venv_dir, test_files=None):
+    """Default mutmut preflight runs pytest from the tool venv.
+
+    The venv (outside the copy) already carries pinned mutmut + pytest,
+    so the reference run must not depend on pytest being installed in
+    the system Python (a bare CI runner has none).
+    """
+    cmd = f"{shlex.quote(str(Path(venv_dir) / 'bin' / 'python'))} -m pytest -q"
+    if test_files:
+        cmd += " " + " ".join(shlex.quote(str(f)) for f in test_files)
+    return cmd
+
+
 def stryker_net_tool_install_command(version, tool_dir):
     return (f"dotnet tool install dotnet-stryker --version {version} "
             f"--tool-path {shlex.quote(str(tool_dir))}")
@@ -725,7 +738,25 @@ def tool_run(args, copy_dir, result):
                 "dependency install failed in the temp copy; "
                 "preflight and mutation were not run")
             return 3
-    preflight_cmd = args.preflight or default_preflight(args, result)
+    # mutmut's default preflight needs pytest, which lives in the tool
+    # venv outside the copy; create that venv first so a bare machine
+    # (e.g. CI without pytest installed) can still prove the suite green.
+    mutmut_venv = None
+    if (args.tool == "mutmut" and not args.preflight
+            and not getattr(args, "skip_tool_install", False)):
+        mutmut_venv = Path(copy_dir).parent / "tool"
+        result["tool_install"] = run_command(
+            mutmut_tool_install_command(result["version"], mutmut_venv),
+            copy_dir, args.timeout)
+        if not result["tool_install"]["passed"]:
+            result["notes"].append(
+                "mutation tool install failed outside the copy; "
+                "preflight and mutation were not run")
+            return 3
+        args.mutmut_exe = str(mutmut_venv / "bin" / "mutmut")
+    preflight_cmd = args.preflight or (
+        mutmut_preflight_command(mutmut_venv, getattr(args, "test_files", None))
+        if mutmut_venv else default_preflight(args, result))
     result["preflight"] = run_command(preflight_cmd, copy_dir, args.timeout)
     if not result["preflight"]["passed"]:
         result["notes"].append(
@@ -746,7 +777,7 @@ def tool_run(args, copy_dir, result):
                 "mutation tool install failed in the temp copy; "
                 "mutation was not run")
             return 3
-    if args.tool in ("mutmut", "stryker-net") and not getattr(
+    if args.tool in ("mutmut", "stryker-net") and mutmut_venv is None and not getattr(
             args, "skip_tool_install", False):
         tool_dir = Path(copy_dir).parent / "tool"
         install = (mutmut_tool_install_command(result["version"], tool_dir)
@@ -773,6 +804,8 @@ def tool_run(args, copy_dir, result):
             except (ValueError, OSError, ElementTree.ParseError) as exc:
                 result["notes"].append(str(exc))
                 return 3
+    if mutmut_venv is not None:
+        result["mutmut_config"] = ensure_mutmut_config(copy_dir, args)
     command = mutation_command(args.tool, result["version"], copy_dir, args)
     result["mutation"] = run_command(command, copy_dir, args.timeout)
     report = find_report(args.tool, copy_dir)

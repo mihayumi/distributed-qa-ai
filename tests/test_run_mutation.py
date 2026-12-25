@@ -424,6 +424,13 @@ class MutmutAdapterTest(unittest.TestCase):
         self.assertEqual("src/reservation/core.py", mutants[0]["file"])
         self.assertEqual(2, mutants[0]["line"])
 
+    def test_mutmut_preflight_uses_tool_venv_pytest(self):
+        cmd = run_mutation.mutmut_preflight_command(
+            "/tmp/tool", ["tests/test_reservation.py"])
+        self.assertIn("/tmp/tool/bin/python -m pytest -q", cmd)
+        self.assertIn("tests/test_reservation.py", cmd)
+        self.assertNotIn("python3 -m pytest", cmd)
+
     def test_mutmut_config_written_to_copy_only_when_absent(self):
         with tempfile.TemporaryDirectory() as tmp:
             args = SimpleNamespace(source_paths=["src"],
