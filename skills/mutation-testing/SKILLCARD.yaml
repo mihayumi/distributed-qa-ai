@@ -1,5 +1,5 @@
 name: mutation-testing
-version: 0.3.2
+version: 0.3.3
 owner: Michelee Ayumi Murai
 license: MIT
 description: >-
@@ -13,11 +13,9 @@ dependencies:
 tested_adapters:
   - PIT (Java/JVM)
   - StrykerJS (JavaScript/TypeScript)
-  - mutmut (Python)
+  - mutmut (Python) — adapter and demo, run in CI
   - Stryker.NET (C#) — adapter and demo, run in CI
 limitations:
-  - Stryker.NET end-to-end CI proof is pending; adapter and demo are
-    unit-tested only until the CI job runs green.
   - Other stacks use the method and tool-selection criteria; no tested
     adapter yet.
   - mutmut "suspicious" mutants are reported separately, never counted
