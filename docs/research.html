@@ -8,23 +8,23 @@
 <title>Mutation testing with AI — the research</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;650;800;900&family=IBM+Plex+Mono:wght@400;500;700&family=Newsreader:ital,opsz,wght@1,6..72,500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#edf2ec; --bg2:#e2eae1; --panel:#fbfdfb; --panel2:#f0f5ef;
-  --ink:#111a15; --muted:#526158; --line:#c7d4c7;
-  --green:#087a48; --green-soft:#d9f2e2; --coral:#d84a22; --coral-soft:#ffe3d8;
-  --blue:#2456d6; --blue-soft:#dfe8ff; --amber:#9a6500; --amber-soft:#ffedbe;
-  --code-bg:#101a14; --code-ink:#dcefe0;
+  --bg:#f3f5ff; --bg2:#e6e9ff; --panel:#ffffff; --panel2:#eceeff;
+  --ink:#171a3d; --muted:#4d5278; --line:#c9cdf2;
+  --green:#0b7a55; --green-soft:#d7f5e8; --coral:#b0136f; --coral-soft:#ffe0f0;
+  --blue:#0891b2; --blue-soft:#d9f2fb; --amber:#9a6500; --amber-soft:#ffedbe;
+  --code-bg:#171a3d; --code-ink:#eef0ff;
   --shadow:0 18px 45px rgba(17,40,26,.13);
 }
 @media (prefers-color-scheme:dark){
   :root{
-    --bg:#0c120e; --bg2:#101914; --panel:#141e17; --panel2:#18241b;
-    --ink:#e9f2ea; --muted:#a7b8ab; --line:#2b3d30;
-    --green:#4ade80; --green-soft:#173625; --coral:#ff8a66; --coral-soft:#3d2118;
-    --blue:#8fb0ff; --blue-soft:#1d2c52; --amber:#ffd166; --amber-soft:#3a2f12;
-    --code-bg:#08100b; --code-ink:#dcefe0; --shadow:0 18px 45px rgba(0,0,0,.4);
+    --bg:#14163a; --bg2:#191c46; --panel:#1f2250; --panel2:#262a5e;
+    --ink:#f0f1ff; --muted:#b9bce0; --line:#3a3f7d;
+    --green:#5ee0ad; --green-soft:#173d33; --coral:#ff73c0; --coral-soft:#451a38;
+    --blue:#22d3ee; --blue-soft:#17384d; --amber:#ffd166; --amber-soft:#3a2f12;
+    --code-bg:#10122e; --code-ink:#eef0ff; --shadow:0 18px 45px rgba(0,0,0,.4);
   }
 }
 *{box-sizing:border-box}
@@ -34,7 +34,7 @@ body{margin:0;background:
   linear-gradient(var(--line) 1px,transparent 1px),
   linear-gradient(90deg,var(--line) 1px,transparent 1px),var(--bg);
   background-size:56px 56px,56px 56px,auto;background-position:center top;
-  color:var(--ink);font-family:Archivo,system-ui,sans-serif;line-height:1.55;
+  color:var(--ink);font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.55;
   padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
 body::before{content:"";position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 88%,transparent);pointer-events:none;z-index:0}
 main,header.top,footer{position:relative;z-index:1}
@@ -45,7 +45,7 @@ button{font:inherit;cursor:pointer;min-height:40px}
 code{overflow-wrap:anywhere}
 .top{padding:18px 0 0}
 .toprow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
-.stamp{font-family:"IBM Plex Mono",monospace;font-size:.78rem;color:var(--muted)}
+.stamp{font-family:"JetBrains Mono",monospace;font-size:.78rem;color:var(--muted)}
 nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 nav a{display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);text-decoration:none;font-size:.86rem;font-weight:650}
 nav a:hover{border-color:var(--green);color:var(--green)}
@@ -57,8 +57,8 @@ h1 .hl{color:var(--green)}
 h1 .strike{text-decoration:line-through;text-decoration-color:var(--coral);text-decoration-thickness:.07em}
 .lede{font-size:1.13rem;color:var(--muted);max-width:36em;margin:0 0 20px}
 .lede strong{color:var(--ink)}
-.thesis{font-family:Newsreader,serif;font-style:italic;font-size:1.28rem;border-left:4px solid var(--green);padding:4px 0 4px 16px;margin:22px 0}
-.thesis small{display:block;font-family:"IBM Plex Mono",monospace;font-style:normal;font-size:.72rem;color:var(--muted);margin-top:6px;letter-spacing:.04em}
+.thesis{font-family:inherit;font-style:italic;font-size:1.28rem;border-left:4px solid var(--green);padding:4px 0 4px 16px;margin:22px 0}
+.thesis small{display:block;font-family:"JetBrains Mono",monospace;font-style:normal;font-size:.72rem;color:var(--muted);margin-top:6px;letter-spacing:.04em}
 .verdict{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px}
 .chip{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:999px;font-weight:750;font-size:.88rem;border:1px solid var(--line);background:var(--panel)}
 .dot{width:9px;height:9px;border-radius:50%;flex:none}
@@ -66,9 +66,9 @@ h1 .strike{text-decoration:line-through;text-decoration-color:var(--coral);text-
 
 /* lab card */
 .lab{background:var(--code-bg);color:var(--code-ink);border-radius:20px;box-shadow:var(--shadow);overflow:hidden;border:1px solid var(--line)}
-.lab-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.14);font-family:"IBM Plex Mono",monospace;font-size:.8rem}
+.lab-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.14);font-family:"JetBrains Mono",monospace;font-size:.8rem}
 .lab-head .live{color:#4ade80}
-.lab pre{margin:0;padding:18px;font-family:"IBM Plex Mono",monospace;font-size:.86rem;line-height:1.65;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
+.lab pre{margin:0;padding:18px;font-family:"JetBrains Mono",monospace;font-size:.86rem;line-height:1.65;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
 .lab .del{color:#ff9d7e;text-decoration:line-through}
 .lab .add{color:#7bf0a8}
 .lab .cm{color:#8aa893}
@@ -76,22 +76,22 @@ h1 .strike{text-decoration:line-through;text-decoration-color:var(--coral);text-
 .lab-controls button{background:transparent;color:var(--code-ink);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:7px 13px;font-size:.85rem;font-weight:650}
 .lab-controls button[aria-pressed="true"]{background:#4ade80;color:#0c1a10;border-color:#4ade80}
 .lab-verdict{margin:12px 18px 18px;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,.07);font-size:.95rem}
-.lab-verdict b{font-family:"IBM Plex Mono",monospace;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:4px}
+.lab-verdict b{font-family:"JetBrains Mono",monospace;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:4px}
 .lab-verdict.killed b{color:#4ade80}.lab-verdict.survived b{color:#ff9d7e}.lab-verdict.equiv b{color:#ffd166}
-.lab-note{padding:0 18px 16px;font-size:.78rem;color:#8aa893;font-family:"IBM Plex Mono",monospace}
+.lab-note{padding:0 18px 16px;font-size:.78rem;color:#8aa893;font-family:"JetBrains Mono",monospace}
 
 /* sections */
 section{padding:34px 0 8px}
 .sec-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:8px}
-.sec-num{font-family:"IBM Plex Mono",monospace;font-weight:700;color:var(--green);font-size:.9rem}
+.sec-num{font-family:"JetBrains Mono",monospace;font-weight:700;color:var(--green);font-size:.9rem}
 h2{font-size:clamp(1.65rem,3.6vw,2.4rem);letter-spacing:-.02em;line-height:1.08;margin:0;font-weight:850}
 .sec-sub{color:var(--muted);max-width:52em;margin:6px 0 22px}
 h3{font-size:1.12rem;margin:0 0 8px;letter-spacing:-.01em}
 p{margin:0 0 12px}
 .small{font-size:.88rem;color:var(--muted)}
-.src{font-family:"IBM Plex Mono",monospace;font-size:.74rem;color:var(--muted)}
+.src{font-family:"JetBrains Mono",monospace;font-size:.74rem;color:var(--muted)}
 .src a{color:var(--muted)}
-.badge{display:inline-block;font-family:"IBM Plex Mono",monospace;font-size:.68rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:999px;vertical-align:middle}
+.badge{display:inline-block;font-family:"JetBrains Mono",monospace;font-size:.68rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:999px;vertical-align:middle}
 .badge.v{background:var(--green-soft);color:var(--green)}
 .badge.i{background:var(--amber-soft);color:var(--amber)}
 .badge.r{background:var(--coral-soft);color:var(--coral)}
@@ -113,13 +113,13 @@ p{margin:0 0 12px}
 .bar-track{height:16px;background:var(--panel2);border:1px solid var(--line);border-radius:99px;overflow:hidden}
 .bar-fill{height:100%;border-radius:99px;background:var(--green)}
 .bar-fill.coral{background:var(--coral)} .bar-fill.blue{background:var(--blue)} .bar-fill.amber{background:var(--amber)}
-.bar-val{font-family:"IBM Plex Mono",monospace;font-weight:700;text-align:right;font-size:.88rem}
+.bar-val{font-family:"JetBrains Mono",monospace;font-weight:700;text-align:right;font-size:.88rem}
 
 /* company rows */
 .company{display:grid;grid-template-columns:190px 1fr 240px;gap:18px;padding:20px 0;border-top:1px solid var(--line);align-items:start}
 .company:last-child{border-bottom:1px solid var(--line)}
 .company .name{font-weight:900;font-size:1.25rem;letter-spacing:-.01em}
-.company .role{font-family:"IBM Plex Mono",monospace;font-size:.75rem;color:var(--muted);margin-top:3px}
+.company .role{font-family:"JetBrains Mono",monospace;font-size:.75rem;color:var(--muted);margin-top:3px}
 .assess{font-weight:700}
 .assess.leader{color:var(--green)} .assess.mid{color:var(--amber)} .assess.none{color:var(--coral)}
 
@@ -129,7 +129,7 @@ p{margin:0 0 12px}
 .filters button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .mutant-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .mutant-list li{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 17px;font-size:.95rem}
-.mutant-list li::before{content:"mutant → ";font-family:"IBM Plex Mono",monospace;font-size:.72rem;font-weight:700;color:var(--coral);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:4px}
+.mutant-list li::before{content:"mutant → ";font-family:"JetBrains Mono",monospace;font-size:.72rem;font-weight:700;color:var(--coral);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:4px}
 .witness{margin-top:16px;background:var(--green-soft);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
 .witness b{color:var(--green)}
 
@@ -137,7 +137,7 @@ p{margin:0 0 12px}
 .tool-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 .tool{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:19px;display:flex;flex-direction:column;gap:8px}
 .tool h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.tool .lang{font-family:"IBM Plex Mono",monospace;font-size:.75rem;color:var(--muted);font-weight:500}
+.tool .lang{font-family:"JetBrains Mono",monospace;font-size:.75rem;color:var(--muted);font-weight:500}
 .tool p{font-size:.92rem;color:var(--muted);margin:0}
 .tool .meta{margin-top:auto;padding-top:8px;border-top:1px dashed var(--line);font-size:.84rem;display:grid;gap:4px}
 .tool .meta span b{color:var(--ink)}
@@ -154,19 +154,19 @@ p{margin:0 0 12px}
 .rank{display:grid;gap:0;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--panel)}
 .rank-row{display:grid;grid-template-columns:52px 1fr auto;gap:16px;padding:17px 20px;border-top:1px solid var(--line);align-items:start}
 .rank-row:first-child{border-top:none}
-.rank-row .pos{font-family:"IBM Plex Mono",monospace;font-weight:700;font-size:1.3rem;color:var(--green)}
+.rank-row .pos{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:1.3rem;color:var(--green)}
 .rank-row.top3{background:var(--panel2)}
 .rank-row p{color:var(--muted);font-size:.93rem;margin:3px 0 0}
-.meters{display:grid;gap:5px;min-width:150px;font-family:"IBM Plex Mono",monospace;font-size:.7rem;color:var(--muted)}
+.meters{display:grid;gap:5px;min-width:150px;font-family:"JetBrains Mono",monospace;font-size:.7rem;color:var(--muted)}
 .meter{display:grid;grid-template-columns:58px 70px;gap:8px;align-items:center}
 .meter .bar-track{height:8px}
 
 /* architecture */
 .arch{display:grid;grid-template-columns:1.05fr .95fr;gap:18px;align-items:start}
-pre.tree{background:var(--code-bg);color:var(--code-ink);border-radius:16px;padding:20px;font-family:"IBM Plex Mono",monospace;font-size:.83rem;line-height:1.6;overflow-x:auto;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+pre.tree{background:var(--code-bg);color:var(--code-ink);border-radius:16px;padding:20px;font-family:"JetBrains Mono",monospace;font-size:.83rem;line-height:1.6;overflow-x:auto;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
 .modes{display:grid;gap:10px}
 .mode{display:flex;gap:13px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 17px}
-.mode code{font-family:"IBM Plex Mono",monospace;font-weight:700;color:var(--green);flex:none}
+.mode code{font-family:"JetBrains Mono",monospace;font-weight:700;color:var(--green);flex:none}
 .mode p{margin:0;font-size:.93rem;color:var(--muted)}
 .copy-btn{margin-top:12px;background:var(--ink);color:var(--bg);border:none;border-radius:999px;padding:10px 18px;font-weight:750}
 
@@ -175,12 +175,12 @@ pre.tree{background:var(--code-bg);color:var(--code-ink);border-radius:16px;padd
 .steps button{width:52px;height:52px;border-radius:50%;border:2px solid var(--line);background:var(--panel);color:var(--ink);font-weight:900;font-size:1.05rem}
 .steps button[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#fff}
 .step-panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px}
-.step-panel .when{font-family:"IBM Plex Mono",monospace;font-size:.78rem;color:var(--green);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.step-panel .when{font-family:"JetBrains Mono",monospace;font-size:.78rem;color:var(--green);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
 
 /* flow */
 .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:18px 0}
 .flow-step{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;position:relative}
-.flow-step .n{font-family:"IBM Plex Mono",monospace;color:var(--green);font-weight:700;font-size:.78rem}
+.flow-step .n{font-family:"JetBrains Mono",monospace;color:var(--green);font-weight:700;font-size:.78rem}
 .flow-step p{font-size:.88rem;color:var(--muted);margin:5px 0 0}
 .callout{border-radius:16px;padding:20px 22px;margin:20px 0;border:1px solid var(--line)}
 .callout.amber{background:var(--amber-soft)} .callout.coral{background:var(--coral-soft)} .callout.green{background:var(--green-soft)}
@@ -210,7 +210,7 @@ footer{padding:44px 0 40px;color:var(--muted);font-size:.9rem}
   h1{font-size:2.55rem}
 }
 </style>
-<meta name="description" content="mutation-testing: an AI-agnostic Agent Skill that runs mutation testing scoped to your diff, triages survivors by domain risk and proves each finding with a witness test. PIT and StrykerJS adapters verified in CI.">
+<meta name="description" content="The research behind the mutation-testing skill: sourced findings, numbers with caveats, verified vs inference.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Mutation testing with AI — distributed-qa-ai">
 <meta property="og:description" content="Your tests pass. Would they notice if the code were wrong? A diff-scoped mutation testing skill for AI agents, by Michelee Ayumi Murai.">
@@ -235,42 +235,10 @@ footer{padding:44px 0 40px;color:var(--muted);font-size:.9rem}
 
 <main class="wrap"><p style="margin:18px 0"><a href="index.html">← Back to the skill</a></p>
 
-<!-- HERO -->
-<div class="hero">
-  <div>
-    <h1>Mutation testing with AI: the differentiator is not <span class="strike">running the tool</span>, it is <span class="hl">knowing which mutant matters</span>.</h1><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:28px 0">
-<img src="https://github.com/mihayumi.png" alt="Michelee Ayumi Murai" width="48" height="48" style="border-radius:50%">
-<div style="margin-right:8px"><strong>Michelee Ayumi Murai</strong><br><span style="opacity:.75">Senior QA Engineer · personal project, fictional examples</span></div>
-<code style="background:rgba(255,255,255,.08);padding:10px 14px;border-radius:10px">npx skills add mihayumi/distributed-qa-ai</code>
-<a href="https://github.com/mihayumi/distributed-qa-ai" style="background:#2ea043;color:#fff;padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:600">View on GitHub</a>
-<a href="https://www.linkedin.com/in/michelee-ayumi-murai/" style="background:#0a66c2;color:#fff;padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:600">LinkedIn</a>
-</div>
-<img src="demo.svg" alt="Mutation demo: survivor killed by a boundary test" style="max-width:100%;border-radius:12px;margin:8px 0 24px">
-
-    <p class="lede">Public mutation testing skills already exist in droves — almost all of them are the generic recipe “install the tool, run it, read the score, triage survivors”. <strong>None of the sampled skills combines domain mutants, manual mutation by claim, a true diff score, an equivalent-mutant classifier, and a verified kill loop without polluting the repository.</strong> That combination is this skill’s differentiator. <span class="badge i">inference</span></p>
-    <div class="thesis">“The test pyramid decides where AI belongs.”<small>AI proposes mutants and tests at the cheapest level capable of witnessing the failure; expensive levels receive few mutants, only by claim.</small></div>
-    <div class="verdict">
-      <span class="chip"><span class="dot g"></span>1 generic skill + adapters per language</span>
-      <span class="chip"><span class="dot c"></span>Not: one skill per language</span>
-      <span class="chip"><span class="dot b"></span>AI-agnostic: open Agent Skills format</span>
-    </div>
-  </div>
-
-  <div class="lab" aria-label="Illustrative mutant example">
-    <div class="lab-head"><span>mutant-lab · illustrative example</span><span class="live">● running tests</span></div>
-    <pre id="lab-code"><span class="cm">// reserve with idempotency</span>
-if (repo.exists(idempotencyKey)) {
-  return repo.result(idempotencyKey);
-}
-reserve(seatId, key);</pre>
-    <div class="lab-controls" role="group" aria-label="Choose mutant">
-      <button data-mutant="killed" aria-pressed="true">Remove the key check</button>
-      <button data-mutant="survived" aria-pressed="false">Key scoped only by user</button>
-      <button data-mutant="equiv" aria-pressed="false">Change comment</button>
-    </div>
-    <div class="lab-verdict killed" id="lab-verdict"><b>Killed ✓</b><span id="lab-text">The retry test with the same key turns red: without the check, the second call reserves again. That is the job of a witness test.</span></div>
-    <p class="lab-note">No classic operator invents “wrongly scoped key”. A domain mutant does — that is where the differentiator lies.</p>
-  </div>
+<div style="padding:36px 0 8px">
+<h1>The research behind the skill</h1>
+<p class="lede">Research from 22 Dec 2026 on mutation testing with AI: what the big companies did, the numbers with caveats attached, manual mutation, the domain catalog, tools, and the gap the skill fills. <span class="badge v">verified</span> = stated by the source · <span class="badge i">inference</span> = synthesis for the skill.</p>
+<div class="thesis">“The test pyramid decides where AI belongs.”<small>AI proposes mutants and tests at the cheapest level capable of witnessing the failure; expensive levels receive few mutants, only by claim.</small></div>
 </div>
 
 <!-- VEREDITO -->
@@ -616,36 +584,6 @@ reserve(seatId, key);</pre>
 </div></footer>
 
 <script>
-// ---------- Lab interativo ----------
-var LAB = {
-  killed: {
-    code: '<span class="cm">// reserva com idempotência</span>\n<span class="del">if (repo.exists(idempotencyKey)) {\n  return repo.result(idempotencyKey);\n}</span>\nreserve(seatId, key);',
-    label: 'Morto ✓', cls: 'killed',
-    text: 'O teste de retry com a mesma chave fica vermelho: sem o check, a segunda chamada reserva de novo. É esse o trabalho de um teste-testemunha.'
-  },
-  survived: {
-    code: '<span class="cm">// reserva com idempotência</span>\nif (repo.exists(<span class="del">accountId + key</span> <span class="add">userId</span>)) {\n  return repo.result(idempotencyKey);\n}\nreserve(seatId, key);',
-    label: 'Sobreviveu ✗', cls: 'survived',
-    text: 'Nenhum operador clássico inventa este mutante — e nenhum teste atual o mata: falta a testemunha em que duas contas reusam a mesma chave (ou o mesmo usuário reserva em dois merchants). Sobrevivente de domínio = gap real, ranqueado no topo.'
-  },
-  equiv: {
-    code: '<span class="cm">// reserva com idempotência</span> <span class="add">// v2</span>\nif (repo.exists(idempotencyKey)) {\n  return repo.result(idempotencyKey);\n}\nreserve(seatId, key);',
-    label: 'Equivalente ≈', cls: 'equiv',
-    text: 'Só o comentário mudou: nenhum teste pode matar este mutante. No ACH da Meta, 61% dos equivalentes diferiam só por comentário — por isso o pré-filtro mecânico vem antes de qualquer julgamento de LLM.'
-  }
-};
-var labCode = document.getElementById('lab-code');
-var labVerdict = document.getElementById('lab-verdict');
-document.querySelectorAll('[data-mutant]').forEach(function(btn){
-  btn.addEventListener('click', function(){
-    document.querySelectorAll('[data-mutant]').forEach(function(b){ b.setAttribute('aria-pressed','false'); });
-    btn.setAttribute('aria-pressed','true');
-    var m = LAB[btn.getAttribute('data-mutant')];
-    labCode.innerHTML = m.code;
-    labVerdict.className = 'lab-verdict ' + m.cls;
-    labVerdict.innerHTML = '<b>' + m.label + '</b><span>' + m.text + '</span>';
-  });
-});
 
 // ---------- Catálogo de domínio ----------
 var DOMAIN = [
