@@ -1,11 +1,12 @@
 name: mutation-testing
-version: 0.3.3
+version: 0.4.0
 owner: Michelee Ayumi Murai
 license: MIT
 description: >-
-  Mutation testing scoped to a diff, with survivor triage, equivalent
-  classification and manual/domain mutants. Installs nothing into the
-  target repository.
+  Mutation testing scoped to a diff, module, whole project or baseline
+  audit of an existing suite, with survivor triage, equivalent
+  classification, manual/domain mutants and witness-test plans.
+  Installs nothing into the target repository.
 dependencies:
   - Python 3 (bundled external runner)
   - Network access to download the pinned mutation tool into a cache

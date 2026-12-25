@@ -12,7 +12,7 @@ fills in the remaining fields.
 
 ## Required fields
 
-- `mode`: review | diff | module | kill | concern
+- `mode`: review | diff | module | baseline | project | kill | concern
 - `tool`: name and exact pinned version (or `manual`)
 - `scope`: diff base ref and changed ranges, or module/class audited
 - `counts`: mutants by status
@@ -27,6 +27,11 @@ fills in the remaining fields.
   green-on-original proof
 - `runtime`: wall time and mutant count, so cost stays visible
 - `repo_diff`: confirmation that only approved witness tests changed
+- baseline/project only: `classification` (mutate / skip / manual-only
+  per area, with reasons), `batches` (scope, estimate, approval, score
+  per batch), `plan` (top gaps and improvement order). A partial
+  baseline is labelled partial; batch scores are never extrapolated
+  to the whole project
 
 ## PR comment shape
 

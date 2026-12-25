@@ -45,7 +45,10 @@ Every skill in this repo starts from the pyramid:
 Available:
 
 - **mutation-testing**: scope PIT or another tool to a diff, triage surviving
-  mutants and propose manual mutants where tools fall short.
+  mutants and propose manual mutants where tools fall short. Modes: review,
+  diff, module, baseline (audit the existing suite and plan improvements
+  before new PRs), project (explicit whole-project run, cost-approved),
+  kill and concern.
 
 
 ## Manual install

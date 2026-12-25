@@ -1,15 +1,15 @@
 {
   "author": "Michelee Ayumi Murai",
-  "description": "AI-assisted quality engineering for distributed systems — the test pyramid decides where AI belongs.",
+  "description": "AI-assisted quality engineering for distributed systems \u2014 the test pyramid decides where AI belongs.",
   "license": "MIT",
   "name": "distributed-qa-ai",
   "repository": "https://github.com/mihayumi/distributed-qa-ai",
   "skills": [
     {
-      "description": "Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, Stryker.NET, mutmut or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.",
+      "description": "Runs mutation testing scoped to a diff, a module, a whole project, or a baseline audit of an existing test suite; triages surviving mutants, flags equivalents and proposes manual or domain mutants and witness tests. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, Stryker.NET, mutmut or mutation score, wants the test quality of a pull request reviewed, or wants to improve the existing unit tests of a whole project before new PRs. Installs nothing into the target repository.",
       "name": "mutation-testing",
       "path": "skills/mutation-testing"
     }
   ],
-  "version": "0.3.3"
+  "version": "0.4.0"
 }

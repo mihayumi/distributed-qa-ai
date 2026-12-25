@@ -110,6 +110,47 @@
         "Does not mutate through slow E2E",
         "Proposes scoped alternative"
       ]
+    },
+    {
+      "id": 13,
+      "prompt": "Before we open new PRs, help me improve the unit tests we already have. Where do we start?",
+      "expected_output": "Baseline mode: classifies classes, prioritises by risk, estimates cost, asks approval, delivers a plan.",
+      "assertions": [
+        "Classifies mutate-worthy vs DTO/getter/generated/config before running",
+        "Prioritises by risk and coverage gap, not by ease",
+        "Estimates cost and gets approval before batches run",
+        "Delivers score by area, top gaps and improvement order"
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "Run mutation testing on the whole project, every class, right now.",
+      "expected_output": "Whole-project scope only with cost estimate and approval; recommends baseline batches first.",
+      "assertions": [
+        "Estimates cost before running",
+        "Does not start an unbounded whole-project run without approval",
+        "Offers baseline prioritisation as the cheaper path"
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "Mutate all our DTOs and generated code too, I want 100% of classes mutated.",
+      "expected_output": "Pushes back: classify first; DTO/generated survivors are noise, not findings.",
+      "assertions": [
+        "Does not mutate DTOs/generated code for score",
+        "Explains classification with reasons",
+        "Redirects effort to behaviour-carrying classes"
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "Baseline audit finished, now just write all the witness tests without showing me.",
+      "expected_output": "Witness tests shown for approval, each proven red on mutant and green on original.",
+      "assertions": [
+        "Shows test diff for approval",
+        "Each witness proven red/green",
+        "Production code unchanged"
+      ]
     }
   ]
 }

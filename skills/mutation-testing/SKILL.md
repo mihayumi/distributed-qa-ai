@@ -4,8 +4,8 @@ license: MIT
 compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#).
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.3.3
-description: Runs mutation testing scoped to a diff, triages surviving mutants, flags equivalents and proposes manual or domain mutants. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, mutmut or mutation score, or wants the test quality of a pull request reviewed. Installs nothing into the target repository.
+  version: 0.4.0
+description: Runs mutation testing scoped to a diff, a module, a whole project, or a baseline audit of an existing test suite; triages surviving mutants, flags equivalents and proposes manual or domain mutants and witness tests. Use when the user asks whether tests really catch bugs, mentions mutation testing, PIT, Stryker, mutmut or mutation score, wants the test quality of a pull request reviewed, or wants to improve the existing unit tests of a whole project before new PRs. Installs nothing into the target repository.
 ---
 
 # Mutation Testing
@@ -26,7 +26,15 @@ Pick one mode per request; state it before running anything.
   known to be killable, so a green run proves the suite *can* go red.
 - **diff** — tool run scoped to the branch/PR diff against its base. This is
   the everyday core.
-- **module** — scoped audit of a class/package for depth or a baseline.
+- **module** — scoped audit of a class/package for depth.
+- **baseline** — audit of the existing suite before new PRs: map the
+  project's classes, classify which are worth mutating, prioritise by
+  risk × coverage gap, run in batches and deliver an improvement plan.
+  Load `references/baseline.md` for this mode.
+- **project** — explicit whole-project run, only when the user asks for
+  it by name. Estimate cost and get approval first; a whole project can
+  mean hours and thousands of survivors. Prefer baseline, which reaches
+  the same knowledge in prioritised batches.
 - **kill** — write or strengthen witness tests for triaged survivors, with
   red-on-mutant / green-on-original proof for each.
 - **concern** — the user states a worry in plain words ("duplicate reserve on
@@ -108,8 +116,11 @@ Rust, Infection for PHP, gremlins for Go, Mull for C/C++.
 
 ## Step 3 — Scope to the diff, and score the diff
 
-Prefer PR-diff scope, then branch, then class. Full-module runs are
-baselines (nightly/weekly), not per-change checks.
+Prefer PR-diff scope, then branch, then class. Module, baseline and
+whole-project runs are audits (nightly/weekly or on request), not
+per-change checks. For baseline and project scope, load
+`references/baseline.md`: classify classes before mutating anything,
+estimate cost per batch, and get approval before each batch runs.
 
 - Mutate only changed, covered code in review. Cap the mutants shown per
   review at 10; a short list of real findings beats a wall of noise.
@@ -216,6 +227,9 @@ real gaps.
 - Coverage gain is not mutation evidence. Never present one as the other.
 - If no mutant falls inside the diff, report "no mutants in diff" —
   never 0% or 100%.
+- Baseline is not "mutate everything": DTOs, getters, generated code
+  and config produce survivor noise, not findings. Classify first
+  (`references/baseline.md`) and mutate what carries behaviour.
 
 ## Example report (shape only, fictional numbers)
 

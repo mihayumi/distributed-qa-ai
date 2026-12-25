@@ -1,6 +1,6 @@
 {
   "description_under_test": "frontmatter description of skills/mutation-testing/SKILL.md",
-  "method": "Labelled queries; trigger rate measured with a deterministic keyword proxy over the description triggers (mutation, PIT, Stryker, mutmut, mutation score, tests catch bugs, test quality of a pull request). Proxy only \u2014 not a live model trigger measurement.",
+  "method": "Labelled queries; trigger rate measured with a deterministic keyword proxy over the description triggers (mutation, PIT, Stryker, mutmut, mutation score, tests catch bugs, test quality of a pull request, baseline, whole project, existing unit tests). Proxy only \u2014 not a live model trigger measurement.",
   "queries": [
     {
       "query": "Do my tests actually catch bugs?",
@@ -80,6 +80,22 @@
     },
     {
       "query": "Profile why this endpoint is slow",
+      "should_trigger": false
+    },
+    {
+      "query": "Improve our existing unit tests before new PRs, where do we start?",
+      "should_trigger": true
+    },
+    {
+      "query": "Which classes are worth mutation testing in this project?",
+      "should_trigger": true
+    },
+    {
+      "query": "Run a baseline mutation audit of the whole project",
+      "should_trigger": true
+    },
+    {
+      "query": "Rename these DTO fields for consistency",
       "should_trigger": false
     }
   ]
