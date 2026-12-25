@@ -84,7 +84,7 @@ witness test, not as a score to chase.
 | JavaScript / TypeScript (StrykerJS with Vitest) | Adapter and demo, run in CI |
 | Python (mutmut) | Adapter and demo, run in CI |
 | C# / .NET (Stryker.NET) | Adapter and demo, run in CI |
-| Rust (cargo-mutants) | Adapter and demo; CI proof pending |
+| Rust (cargo-mutants) | Adapter and demo, run in CI |
 | Other languages | Method applies (manual mutation); no tested adapter yet |
 
 ## Demo
