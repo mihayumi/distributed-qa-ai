@@ -4,8 +4,8 @@ license: MIT
 compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#), cargo-mutants (Rust).
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.5.5
-description: Runs mutation testing scoped to a diff, a module, a whole project, or a baseline audit of an existing test suite; triages surviving mutants, flags equivalents and proposes manual or domain mutants and witness tests. Use when the user asks whether tests really catch bugs, mentions mutation testing, teste mutante, mutação, PIT, Stryker, Stryker.NET, mutmut, cargo-mutants or mutation score, asks in Portuguese whether their tests catch bugs ("meus testes pegam bug?"), wants the test quality of a pull request reviewed, or wants to improve the existing unit tests of a whole project before new PRs. Not for coverage-only reports, load or end-to-end test generation, or fixing production bugs. Installs nothing into the target repository.
+  version: 0.5.6
+description: Runs mutation testing scoped to a diff, module, whole project, or baseline audit of an existing suite; triages survivors, flags equivalents, proposes manual/domain mutants and witness tests. Use when whether tests really catch bugs is in doubt, including "meus testes pegam bug?", "meus testes são bons/fortes?", "are my tests actually strong?", "fortalecer testes de uma classe/módulo", "cobertura alta mas bug passa" / high coverage but bugs slip through; or mentions mutation testing, teste mutante, mutação de código, PIT, Stryker, Stryker.NET, mutmut, cargo-mutants, mutation score, PR test-quality review, or improving existing tests before new PRs. Not for coverage-only reports (unless doubting tests catch bugs), load/E2E generation, fixing production bugs, explaining concepts, generic PR review, or dependency updates. Installs nothing into the target repository.
 ---
 
 # Mutation Testing
