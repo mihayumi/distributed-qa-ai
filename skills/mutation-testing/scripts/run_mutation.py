@@ -288,6 +288,122 @@ def detect_unsupported_js_runner(project):
                               "in the project first")}
     return None
 
+SUPPORTED_JS_RUNNERS = ("vitest", "jest", "mocha", "tap")
+
+
+def detect_js_test_runner(project):
+    """Autodetect supported StrykerJS runner from deps/test script/config."""
+    project = Path(project)
+    package = read_package_json(project)
+    deps = {}
+    for section in ("devDependencies", "dependencies"):
+        if isinstance(package.get(section), dict):
+            deps.update(package[section])
+    declared = [r for r in SUPPORTED_JS_RUNNERS if r in deps]
+    script = ((package.get("scripts") or {}).get("test") or "")
+    in_script = [r for r in SUPPORTED_JS_RUNNERS
+                 if re.search(rf"(?<![\w@/-]){r}(?![\w/-])", script)]
+    config_runner = None
+    for cfg in sorted(project.glob("stryker.config.*")) + sorted(project.glob(".strykerrc*")):
+        try: text = cfg.read_text(encoding="utf-8", errors="replace")
+        except OSError: continue
+        m = re.search(r"testRunner\s*[:=]\s*['\"](vitest|jest|mocha|tap)['\"]", text)
+        if m: config_runner = m.group(1); break
+    record = {"declared": declared, "in_test_script": in_script,
+              "config_runner": config_runner, "detected": None,
+              "source": None, "error": None, "warning": None}
+    candidates = in_script or declared
+    if config_runner:
+        record.update(detected=config_runner, source="stryker-config")
+    elif len(candidates) == 1:
+        record.update(detected=candidates[0],
+                      source="test-script" if in_script else "dependencies")
+    elif len(candidates) > 1:
+        record["error"] = ("multiple supported JS test runners detected "
+            f"({', '.join(candidates)}); pass --test-runner explicitly "
+            "instead of guessing which plugin to install")
+    elif (project / "package.json").is_file():
+        record["error"] = ("no supported JS test runner (vitest/jest/mocha/tap) "
+            "detected in dependencies, test script, or Stryker config; "
+            "installing only @stryker-mutator/core would fail late. Pass "
+            "--test-runner explicitly or use manual mode")
+    else:
+        record["warning"] = "no package.json; test runner not autodetected"
+    return record
+
+
+def detect_pit_build_tool(project):
+    project = Path(project)
+    pom = (project / "pom.xml").is_file()
+    gradle_files = [n for n in ("build.gradle", "build.gradle.kts",
+                    "settings.gradle", "settings.gradle.kts")
+                    if (project / n).is_file()]
+    # module pom also counts as Maven signal
+    if not pom:
+        pom = any("node_modules" not in q.parts for q in project.rglob("pom.xml"))
+    record = {"build_tool": "maven" if pom else "gradle" if gradle_files else None,
+              "pom_xml": pom, "gradle_files": gradle_files, "error": None,
+              "warning": None}
+    if gradle_files and not pom:
+        record["error"] = ("Gradle project detected "
+            f"({', '.join(gradle_files)}) with no pom.xml; this PIT adapter "
+            "drives Maven only and will not propose mvn commands. Use the "
+            "project's own Gradle PIT setup or manual mode")
+    elif not pom:
+        record["warning"] = "no pom.xml or Gradle build file detected at project root"
+    return record
+
+
+def discover_dotnet_scope(project):
+    project = Path(project); tests=[]; apps=[]
+    for csproj in sorted(project.rglob("*.csproj")):
+        if "obj" in csproj.parts or "bin" in csproj.parts: continue
+        rel = str(csproj.relative_to(project))
+        text = csproj.read_text(encoding="utf-8", errors="replace")
+        is_test = ("Microsoft.NET.Test.Sdk" in text or "<IsTestProject>true" in text
+                   or "test" in csproj.stem.lower()
+                   or any("test" in part.lower() for part in csproj.parts))
+        (tests if is_test else apps).append(rel)
+    return {"test_projects": tests, "project_files": apps,
+            "suggested_test_project": tests[0] if len(tests)==1 else None,
+            "suggested_project_file": Path(apps[0]).name if len(apps)==1 else None}
+
+
+def discover_cargo_scope(project):
+    project = Path(project); packages=[]; files=[]
+    for toml in sorted(project.rglob("Cargo.toml")):
+        if "target" in toml.parts: continue
+        text = toml.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"(?ms)^\[package\].*?^name\s*=\s*['\"]([^'\"]+)['\"]", text)
+        if m: packages.append(m.group(1))
+    for rs in sorted(project.rglob("*.rs")):
+        if "target" in rs.parts or "tests" in rs.parts: continue
+        files.append(str(rs.relative_to(project)))
+        if len(files) >= 20: break
+    return {"packages": packages, "candidate_files": files,
+            "suggested_package": packages[0] if len(packages)==1 else None}
+
+
+def mutmut_package_root(project, source_paths):
+    """Suggest package root + only_mutate when source is inside a package."""
+    project = Path(project); suggestions=[]
+    for raw in source_paths or []:
+        path = project / raw
+        start = path if path.is_dir() else path.parent
+        root = None; cur = start
+        while cur != project.parent and project in cur.parents or cur == project:
+            if (cur / "__init__.py").is_file(): root = cur
+            if cur == project: break
+            cur = cur.parent
+        if root is not None and root != start:
+            suggestions.append({
+                "requested": raw,
+                "package_root": str(root.relative_to(project)) or ".",
+                "only_mutate": raw if path.is_file() else raw.rstrip("/") + "/*",
+                "reason": "source is inside a Python package; mutmut copies "
+                          "need the package root in source_paths or imports break"})
+    return suggestions
+
 
 def disk_check(path, minimum_mb=500):
     """Free-space check before installs; tmpfs ENOSPC is a known trap."""
@@ -475,6 +591,7 @@ def junit5_plugin_version(pit_version, override=None):
 
 
 def pit_plan(args, version):
+    build = detect_pit_build_tool(args.project)
     detected = detect_junit5(args.project)
     requested = bool(getattr(args, "junit5", False))
     disabled = bool(getattr(args, "no_junit5", False))
@@ -482,6 +599,8 @@ def pit_plan(args, version):
     plugin_version = junit5_plugin_version(
         version, getattr(args, "junit5_plugin_version", None))
     return {
+        "build": build,
+        "error": build.get("error"),
         "version": version,
         "module": getattr(args, "module", None),
         "target_classes": _csv(getattr(args, "target_classes", None)),
@@ -737,6 +856,12 @@ def ensure_mutmut_config(copy_dir, args):
             return f"existing mutmut config in {path.name}; copy as-is"
     source_paths = _csv(getattr(args, "source_paths", None)) or ["src"]
     only_mutate = _csv(getattr(args, "only_mutate", None))
+    for sug in mutmut_package_root(copy_dir, source_paths):
+        if sug["package_root"] not in source_paths:
+            source_paths = [sug["package_root"] if p == sug["requested"] else p
+                            for p in source_paths]
+        if sug["only_mutate"] not in only_mutate:
+            only_mutate.append(sug["only_mutate"])
     lines = ["", "[tool.mutmut]",
              "source_paths = [" + ", ".join(
                  json.dumps(p) for p in source_paths) + "]"]
@@ -744,11 +869,13 @@ def ensure_mutmut_config(copy_dir, args):
         lines.append("only_mutate = [" + ", ".join(
             json.dumps(p) for p in only_mutate) + "]")
     test_files = _csv(getattr(args, "test_files", None))
-    if test_files:
-        # mutmut otherwise collects the whole suite for stats; scope
-        # test selection to the relevant files.
+    selection = list(test_files)
+    expr = getattr(args, "test_selection", None)
+    if expr:
+        selection.extend(["-k", expr])
+    if selection:
         lines.append("pytest_add_cli_args_test_selection = [" + ", ".join(
-            json.dumps(p) for p in test_files) + "]")
+            json.dumps(p) for p in selection) + "]")
     with pyproject.open("a", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
     return "wrote [tool.mutmut] to copy's pyproject.toml"
@@ -762,7 +889,7 @@ def mutmut_tool_install_command(version, venv_dir, test_deps=None):
             + (f" {deps}" if deps else ""))
 
 
-def mutmut_preflight_command(venv_dir, test_files=None):
+def mutmut_preflight_command(venv_dir, test_files=None, test_selection=None):
     """Default mutmut preflight runs pytest from the tool venv.
 
     The venv (outside the copy) already carries pinned mutmut + pytest,
@@ -772,6 +899,8 @@ def mutmut_preflight_command(venv_dir, test_files=None):
     cmd = f"{shlex.quote(str(Path(venv_dir) / 'bin' / 'python'))} -m pytest -q"
     if test_files:
         cmd += " " + " ".join(shlex.quote(str(f)) for f in test_files)
+    if test_selection:
+        cmd += " -k " + shlex.quote(str(test_selection))
     return cmd
 
 
@@ -834,9 +963,14 @@ MESSAGE_STRING_HINTS = ("raise ", "warn", "Error(", "Exception(",
                         "message", "msg")
 
 
-def summarise(mutants, changed_ranges=None):
+def summarise(mutants, changed_ranges=None, scoped_test_files=None):
     counts = Counter(m["status"] for m in mutants)
     summary = {"total": len(mutants), "counts": dict(counts), "diff": None}
+    if counts.get("NoCoverage"):
+        summary["no_coverage_label"] = (
+            "no coverage from the selected tests (--test-files scoped); "
+            "not necessarily uncovered by the full suite"
+            if scoped_test_files else "no coverage from the test suite")
     # Message-string survivors (unasserted error/warning prose) bucket
     # separately so they do not dominate the headline triage.
     msg = [m for m in mutants if m["status"] in ("Survived", "NoCoverage")
@@ -986,7 +1120,10 @@ def tool_run(args, copy_dir, result):
                     "explicitly)")
                 return 3
     if args.tool == "pit":
-        junit5 = (result.get("pit") or {}).get("junit5") or {}
+        pit = result.get("pit") or {}
+        if pit.get("error"):
+            result["notes"].append(pit["error"]); return 3
+        junit5 = pit.get("junit5") or {}
         if junit5.get("error"):
             result["notes"].append(junit5["error"])
             return 3
@@ -1032,7 +1169,8 @@ def tool_run(args, copy_dir, result):
                     "mutation was not run")
                 return 3
     preflight_cmd = args.preflight or (
-        mutmut_preflight_command(mutmut_venv, getattr(args, "test_files", None))
+        mutmut_preflight_command(mutmut_venv, getattr(args, "test_files", None),
+                                 getattr(args, "test_selection", None))
         if mutmut_venv else default_preflight(args, result))
     result["preflight"] = run_command(preflight_cmd, copy_dir, args.timeout)
     if not result["preflight"]["passed"]:
@@ -1103,6 +1241,12 @@ def tool_run(args, copy_dir, result):
             f"{result['mutation']['exit_code']}); tool output tail: "
             f"{tail[-1000:]}")
         if report is None:
+            if args.tool == "mutmut" and ("ImportError" in tail or "ModuleNotFoundError" in tail):
+                result["notes"].append(
+                    "probable cause: mutmut source_paths is not the package "
+                    "root, so the mutated copy misses package modules; set "
+                    "--source-paths to the package root and scope with "
+                    "--only-mutate")
             return 3
     if report is None:
         tail = (result["mutation"].get("output_tail") or "").strip()
@@ -1123,7 +1267,10 @@ def tool_run(args, copy_dir, result):
             "mutation tool produced a report with no checked mutants; "
             "treating as a failed run, not a score")
         return 3
-    result.update(summarise(mutants, changed))
+    result.update(summarise(mutants, changed,
+                            _csv(getattr(args, "test_files", None))))
+    if result.get("no_coverage_label") and _csv(getattr(args, "test_files", None)):
+        result["notes"].append("NoCoverage means: " + result["no_coverage_label"])
     result["mutants"] = mutants
 
     if args.rerun:
@@ -1147,6 +1294,11 @@ def build_plan(args):
     discovery = (discover_js(args.project,
                              getattr(args, "package_manager", None))
                  if args.tool == "stryker" else None)
+    runner_detection = (detect_js_test_runner(args.project)
+                        if args.tool == "stryker" else None)
+    if (runner_detection and not getattr(args, "test_runner", None)
+            and runner_detection.get("detected")):
+        args.test_runner = runner_detection["detected"]
     if discovery and discovery.get("manager"):
         args.resolved_package_manager = discovery["manager"]
     compat = (test_runner_compat(args.project,
@@ -1205,21 +1357,36 @@ def build_plan(args):
             "source_paths": _csv(getattr(args, "source_paths", None)),
             "only_mutate": _csv(getattr(args, "only_mutate", None)),
             "test_files": _csv(getattr(args, "test_files", None)),
+            "test_selection": getattr(args, "test_selection", None),
             "test_deps": _csv(getattr(args, "test_deps", None)),
+            "package_root_suggestions": mutmut_package_root(
+                args.project, _csv(getattr(args, "source_paths", None))),
         } if args.tool == "mutmut" else None),
         "stryker_net": ({
             "project_file": getattr(args, "project_file", None),
             "test_project": _csv(getattr(args, "test_project", None)),
             "mutate": _csv(getattr(args, "mutate", None)),
             "since": getattr(args, "since", None),
+            "discovery": discover_dotnet_scope(args.project),
+            "scope_warning": (None if getattr(args, "test_project", None)
+                or getattr(args, "project_file", None) or getattr(args, "since", None)
+                else "no scope chosen: Stryker.NET would run the whole "
+                     "solution; consider the suggested test project"),
         } if args.tool == "stryker-net" else None),
         "cargo_mutants": ({
             "file": _csv(getattr(args, "file_glob", None)),
             "package": _csv(getattr(args, "package", None)),
             "in_diff": getattr(args, "in_diff", None),
+            "discovery": discover_cargo_scope(args.project),
+            "scope_warning": (None if _csv(getattr(args, "file_glob", None))
+                or _csv(getattr(args, "package", None))
+                or getattr(args, "in_diff", None)
+                else "no scope chosen: cargo-mutants would mutate the "
+                     "whole crate/workspace; consider --file or --package"),
         } if args.tool == "cargo-mutants" else None),
         "stryker": ({
             "test_runner": getattr(args, "test_runner", None),
+            "test_runner_detection": runner_detection,
             "mutate": _csv(getattr(args, "mutate", None)),
             "test_files": _csv(getattr(args, "test_files", None)),
             "ignore_patterns": _csv(getattr(args, "ignore_patterns", None)),
@@ -1240,17 +1407,40 @@ def build_plan(args):
             args, "allow_incompatible_test_runner", False):
         errors.append(compat.get("detail")
                       or "test-runner compatibility unknown")
+    if pit and pit.get("error"):
+        errors.append(pit["error"])
     if pit and pit["junit5"].get("error"):
         errors.append(pit["junit5"]["error"])
+    if runner_detection and runner_detection.get("error") and not getattr(args, "test_runner", None):
+        errors.append(runner_detection["error"])
+    elif runner_detection and runner_detection.get("error") and runner_detection.get("detected") is None and "multiple" in runner_detection["error"] and getattr(args, "test_runner", None) not in runner_detection.get("declared", []):
+        pass  # explicit --test-runner resolves ambiguity
     if unsupported:
         errors.append(unsupported["error"])
     if windows_only:
         errors.append(windows_only["error"])
     plan["error"] = "; ".join(errors) if errors else None
     if args.tool == "manual":
+        validation = {"file_exists": False, "find_occurrences": None,
+                      "error": None}
+        if args.file:
+            target = Path(args.project) / args.file
+            validation["file_exists"] = target.is_file()
+            if not target.is_file():
+                validation["error"] = f"manual file not found: {args.file}"
+            elif args.find is not None:
+                validation["find_occurrences"] = target.read_text(
+                    encoding="utf-8", errors="replace").count(args.find)
+                if validation["find_occurrences"] != 1:
+                    validation["error"] = (
+                        f"--find must occur exactly once in {args.file} "
+                        f"(found {validation['find_occurrences']})")
         plan["manual"] = {"file": args.file, "find": args.find,
                           "replace": args.replace, "claim": args.claim,
-                          "witness": args.witness}
+                          "witness": args.witness, "validation": validation}
+        if validation["error"]:
+            plan["error"] = "; ".join(
+                [e for e in (plan.get("error"), validation["error"]) if e])
     return plan
 
 
@@ -1318,6 +1508,9 @@ def main(argv=None):
                         help="mutmut: source path(s) to mutate")
     parser.add_argument("--only-mutate", action="append", default=[],
                         help="mutmut: only_mutate glob(s), e.g. src/api/*")
+    parser.add_argument("--test-selection",
+                        help="mutmut: pytest -k expression to select tests "
+                             "by case, not only by file")
     parser.add_argument("--project-file",
                         help="stryker-net: project file name, e.g. App.csproj")
     parser.add_argument("--test-project", action="append", default=[],
@@ -1358,7 +1551,7 @@ def main(argv=None):
         parser.error("--test-files requires --tool stryker or mutmut")
     if args.mutate and args.tool not in ("stryker", "stryker-net"):
         parser.error("--mutate requires --tool stryker or stryker-net")
-    if (args.source_paths or args.only_mutate) and args.tool != "mutmut":
+    if (args.source_paths or args.only_mutate or args.test_selection) and args.tool != "mutmut":
         parser.error("mutmut options require --tool mutmut")
     if (args.project_file or args.test_project or args.since) \
             and args.tool != "stryker-net":

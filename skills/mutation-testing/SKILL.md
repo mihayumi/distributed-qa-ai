@@ -4,7 +4,7 @@ license: MIT
 compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#), cargo-mutants (Rust).
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.5.7
+  version: 0.5.8
 description: Runs mutation testing scoped to a diff, module, whole project, or baseline audit of an existing suite; triages survivors, flags equivalents, proposes manual/domain mutants and witness tests. Use when whether tests really catch bugs is in doubt, including "meus testes pegam bug?", "meus testes são bons/fortes?", "are my tests actually strong?", "fortalecer testes de uma classe/módulo", "cobertura alta mas bug passa" / high coverage but bugs slip through; or mentions mutation testing, teste mutante, mutação de código, PIT, Stryker, Stryker.NET, mutmut, cargo-mutants, mutation score, PR test-quality review, or improving existing tests before new PRs. Not for coverage-only reports (unless doubting tests catch bugs), load/E2E generation, fixing production bugs, explaining concepts, generic PR review, or dependency updates. Installs nothing into the target repository.
 ---
 
@@ -100,8 +100,16 @@ installs as a .NET tool outside the copy. For Rust, pass
 `--file-glob`/`--package`; the pinned cargo-mutants installs outside
 the copy. The runner discovers the JS package manager from the
 `packageManager` field and lockfiles and stops instead of swapping it
-silently, and it checks the declared test-runner version against a
-known-compatible range before installing anything. This skill must not add
+silently; it autodetects a supported JS test runner
+(vitest/jest/mocha/tap) from dependencies, the test script, or Stryker
+config, stops when ambiguous or absent, and checks its version against
+a known-compatible range before installing anything. PIT stops with a
+diagnostic on Gradle projects without `pom.xml` instead of proposing
+Maven commands. Stryker.NET and cargo-mutants dry-runs suggest scope
+candidates and warn when the whole solution/crate would run. mutmut
+corrects `source_paths` to the package root with `only_mutate` scoping
+and supports `--test-selection` (pytest `-k`). NoCoverage under
+`--test-files` is labelled as no coverage from the selected tests. This skill must not add
 dependencies, plugins, or config files to the target repository.
 
 - **Pinned version:** the command declares the exact tool version, so results

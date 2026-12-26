@@ -631,3 +631,91 @@ class DailyEvalFixesTest(unittest.TestCase):
         cmd = run_mutation.default_preflight(
             args, {"js": {"manager": "pnpm"}})
         self.assertEqual("pnpm exec vitest run src/a.test.ts", cmd)
+
+
+class DailyEvalFixesTest(unittest.TestCase):
+    def test_js_runner_autodetected_vitest_and_mocha(self):
+        for runner, version in (("vitest", "^4.1.0"), ("mocha", "^11.0.0")):
+            with tempfile.TemporaryDirectory() as tmp, ALL_MANAGERS_PRESENT:
+                project = make_js_project(tmp, {
+                    "scripts": {"test": f"{runner} run" if runner == "vitest" else "mocha tests/"},
+                    "devDependencies": {runner: version}}, ["package-lock.json"])
+                plan = build_plan(make_args(project, "stryker"))
+                self.assertEqual(runner, plan["stryker"]["test_runner"])
+                self.assertIn(f"@stryker-mutator/{runner}-runner@",
+                              plan["tool_install_command"])
+                self.assertIsNone(plan["error"])
+
+    def test_js_runner_ambiguous_or_absent_stops(self):
+        with tempfile.TemporaryDirectory() as tmp, ALL_MANAGERS_PRESENT:
+            project = make_js_project(tmp, {"devDependencies": {
+                "vitest": "^4.0.0", "jest": "^29.0.0"}})
+            self.assertIn("multiple", build_plan(make_args(project, "stryker"))["error"])
+        with tempfile.TemporaryDirectory() as tmp, ALL_MANAGERS_PRESENT:
+            project = make_js_project(tmp, {"scripts": {"test": "echo hi"}})
+            self.assertIn("no supported JS test runner",
+                          build_plan(make_args(project, "stryker"))["error"])
+
+    def test_pit_gradle_without_pom_stops(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project"); project.mkdir()
+            (project / "build.gradle.kts").write_text("plugins { kotlin(\"jvm\") }")
+            plan = build_plan(make_args(project, "pit"))
+            self.assertEqual("gradle", plan["pit"]["build"]["build_tool"])
+            self.assertIn("Gradle project detected", plan["error"])
+
+    def test_dotnet_and_cargo_scope_discovery_warns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project")
+            (project / "src/App").mkdir(parents=True)
+            (project / "tests/App.Tests").mkdir(parents=True)
+            (project / "src/App/App.csproj").write_text("<Project/>")
+            (project / "tests/App.Tests/App.Tests.csproj").write_text(
+                "<Project><PackageReference Include=\"Microsoft.NET.Test.Sdk\"/></Project>")
+            plan = build_plan(make_args(project, "stryker-net"))
+            self.assertEqual("tests/App.Tests/App.Tests.csproj",
+                             plan["stryker_net"]["discovery"]["suggested_test_project"])
+            self.assertIn("whole solution", plan["stryker_net"]["scope_warning"])
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project"); (project / "src").mkdir(parents=True)
+            (project / "Cargo.toml").write_text('[package]\nname = "reservation"\n')
+            (project / "src/lib.rs").write_text("pub fn f() {}")
+            plan = build_plan(make_args(project, "cargo-mutants"))
+            self.assertEqual("reservation",
+                             plan["cargo_mutants"]["discovery"]["suggested_package"])
+            self.assertIn("whole crate", plan["cargo_mutants"]["scope_warning"])
+
+    def test_mutmut_package_root_and_test_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project")
+            (project / "pkg/sub").mkdir(parents=True)
+            (project / "pkg/__init__.py").write_text("")
+            (project / "pkg/sub/__init__.py").write_text("")
+            (project / "pkg/sub/mod.py").write_text("x = 1\n")
+            sug = run_mutation.mutmut_package_root(project, ["pkg/sub/mod.py"])
+            self.assertEqual("pkg", sug[0]["package_root"])
+            args = make_args(project, "mutmut", source_paths=["pkg/sub/mod.py"],
+                             only_mutate=[], test_files=["tests/test_mod.py"],
+                             test_selection="exact_remaining")
+            status = run_mutation.ensure_mutmut_config(project, args)
+            cfg = (project / "pyproject.toml").read_text()
+            self.assertIn('source_paths = ["pkg"]', cfg)
+            self.assertIn('only_mutate = ["pkg/sub/mod.py"]', cfg)
+            self.assertIn('"-k", "exact_remaining"', cfg)
+            self.assertIn("-k exact_remaining",
+                          run_mutation.mutmut_preflight_command(
+                              "/tmp/tool", ["tests/test_mod.py"], "exact_remaining"))
+
+    def test_no_coverage_scoped_label_and_manual_validation(self):
+        mutants = [{"file": "a.ts", "line": 1, "status": "NoCoverage",
+                    "mutator": "M", "description": ""}]
+        self.assertIn("selected tests",
+                      summarise(mutants, scoped_test_files=["a.test.ts"])["no_coverage_label"])
+        with tempfile.TemporaryDirectory() as tmp:
+            project = make_project(tmp)
+            args = make_args(project, "manual", file="src/missing.py",
+                             find="x", replace="y", claim="c", witness="true")
+            plan = build_plan(args)
+            self.assertIn("manual file not found", plan["error"])
+            args.file = "src/reservation.py"; args.find = "not present"
+            self.assertIn("exactly once", build_plan(args)["error"])
