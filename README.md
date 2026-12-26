@@ -14,9 +14,16 @@ mutation testing.
 
 ## Quick start
 
+With Node.js (installer only):
+
 ```bash
 npx skills add mihayumi/distributed-qa-ai
 ```
+
+Without Node.js: clone this repo and copy the `skills/mutation-testing`
+folder into your agent's skills folder, for example `~/.agents/skills/`
+(see Manual install below). Node is not needed to use the skill — a
+Kotlin/Java project runs with Java/Gradle and PIT.
 
 **Requires Python 3** for the bundled runner scripts (any stack, including
 Java/Kotlin). If Python 3 is missing, the skill asks before installing
@@ -55,10 +62,12 @@ Available:
   kill and concern.
 
 
-## Manual install
+## Manual install (no Node.js needed)
 
-Copy a folder from `skills/` into your agent's skills directory, then ask for
-the task — for example: "run mutation testing on this PR".
+Clone this repo and copy the `skills/mutation-testing` folder into your
+agent's skills folder — for example `~/.agents/skills/`, or a directory
+below — then ask for the task, for example: "run mutation testing on
+this PR".
 
 | Agent | Skills directory |
 |---|---|
