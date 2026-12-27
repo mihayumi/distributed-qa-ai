@@ -65,11 +65,11 @@ class DryRunTest(unittest.TestCase):
             self.assertIn("cannot estimate", plan["estimate"]["note"])
 
     def test_stryker_command_is_pinned(self):
-        class Args:
-            project, tool, out = ".", "stryker", None
-            version = preflight = changed_ranges = None
-            rerun = skip_install = False
-        plan = build_plan(Args())
+        tmp = tempfile.mkdtemp()
+        project = make_js_project(tmp, {"scripts": {"test": "vitest run"},
+            "devDependencies": {"vitest": "^4.0.0"}})
+        args = make_args(project, "stryker")
+        plan = build_plan(args)
         self.assertIn("@stryker-mutator/core@10.2.0",
                       plan["tool_install_command"])
         self.assertIn("--reporters clear-text,json", plan["mutation_command"])
@@ -78,17 +78,15 @@ class DryRunTest(unittest.TestCase):
         self.assertIn(plan["install_command"], ("npm ci", "npm install"))
 
     def test_stryker_scope_options_are_forwarded(self):
-        class Args:
-            project, tool, out = ".", "stryker", None
-            version = preflight = changed_ranges = reporters = None
-            rerun = skip_install = skip_tool_install = False
-            ignore_scripts = True
-            test_runner = "vitest"
-            mutate = ["src/reservation.ts:9-27", "src/cancel.ts"]
-            test_files = ["src/reservation.test.ts,src/cancel.test.ts"]
-            ignore_patterns = ["docs,examples"]
-            concurrency = 2
-        plan = build_plan(Args())
+        tmp = tempfile.mkdtemp()
+        project = make_js_project(tmp, {"scripts": {"test": "vitest run"},
+            "devDependencies": {"vitest": "^4.0.0"}})
+        args = make_args(project, "stryker", ignore_scripts=True,
+            test_runner="vitest",
+            mutate=["src/reservation.ts:9-27", "src/cancel.ts"],
+            test_files=["src/reservation.test.ts,src/cancel.test.ts"],
+            ignore_patterns=["docs,examples"], concurrency=2)
+        plan = build_plan(args)
         self.assertIn("@stryker-mutator/vitest-runner@10.2.0",
                       plan["tool_install_command"])
         self.assertTrue(plan["install_command"].endswith("--ignore-scripts"))
@@ -450,6 +448,8 @@ class MutmutAdapterTest(unittest.TestCase):
     def test_mutmut_and_stryker_net_commands_pinned_in_plan(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = make_project(tmp)
+            (project / "pyproject.toml").write_text("[project]\nname='x'\n")
+            (project / "App.csproj").write_text("<Project/>")
             for tool, extra in (
                     ("mutmut", ["--source-paths", "src"]),
                     ("stryker-net", ["--project-file", "App.csproj",
@@ -496,6 +496,7 @@ class CargoMutantsAdapterTest(unittest.TestCase):
     def test_cargo_mutants_command_pinned_and_diff_scoped(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = make_project(tmp)
+            (project / "Cargo.toml").write_text('[package]\nname="x"\n')
             diff = Path(tmp, "pr.diff")
             diff.write_text("diff --git a/src/lib.rs b/src/lib.rs\n")
             out = io.StringIO()
@@ -719,3 +720,82 @@ class DailyEvalFixesTest(unittest.TestCase):
             self.assertIn("manual file not found", plan["error"])
             args.file = "src/reservation.py"; args.find = "not present"
             self.assertIn("exactly once", build_plan(args)["error"])
+
+
+class Eval20261227FixesTest(unittest.TestCase):
+    def test_partial_range_and_lockfile_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = make_js_project(tmp, {"devDependencies": {
+                "vitest": "^3", "typescript": "^5.7"}},
+                ["package-lock.json"])
+            (project / "package-lock.json").write_text(json.dumps(
+                {"packages": {"node_modules/vitest": {"version": "3.2.4"}}}))
+            record = test_runner_compat(project, "vitest")
+            self.assertEqual("compatible", record["status"])
+            self.assertEqual("3.2.4", record["checked_version"])
+            self.assertEqual("lockfile", record["version_source"])
+        with tempfile.TemporaryDirectory() as tmp:
+            project = make_js_project(tmp, {"devDependencies": {"vitest": "^3"}})
+            record = test_runner_compat(project, "vitest")
+            self.assertEqual("compatible", record["status"])
+            self.assertEqual("declared-range-floor", record["version_source"])
+
+    def test_manifest_required_per_adapter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project"); (project / "files").mkdir(parents=True)
+            (project / "files" / "loose.rs").write_text("fn main() {}")
+            plan = build_plan(make_args(project, "cargo-mutants"))
+            self.assertIn("no Cargo.toml", plan["error"])
+            self.assertIsNone(plan["mutation_command"])
+            self.assertIsNone(plan["preflight"])
+
+    def test_timeout_labelled_incomplete_not_killed(self):
+        mutants = [{"file": "a.py", "line": 1, "status": "Timeout",
+                    "mutator": "M", "description": ""},
+                   {"file": "a.py", "line": 2, "status": "Killed",
+                    "mutator": "M", "description": ""}]
+        summary = summarise(mutants)
+        self.assertTrue(summary["incomplete"])
+        self.assertIn("inconclusive", summary["timeout_label"])
+        self.assertIn("not proven killed", summary["timeout_label"])
+
+    def test_mutmut_plugins_from_addopts_and_dependency_groups(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project"); project.mkdir()
+            (project / "pyproject.toml").write_text(
+                "[project]\nname='x'\n[tool.pytest.ini_options]\n"
+                "addopts='--cov=src -q'\n[dependency-groups]\n"
+                "dev=['pytest-mock>=3']\n")
+            self.assertEqual(["pytest-cov", "pytest-mock"],
+                             run_mutation.mutmut_test_plugins(project))
+            plan = build_plan(make_args(project, "mutmut"))
+            self.assertIn("pytest-cov", plan["tool_install_command"])
+            self.assertEqual(["pytest-cov", "pytest-mock"],
+                             plan["mutmut"]["detected_test_plugins"])
+
+    def test_pit_modules_suggested_and_gradle_commands_null(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project"); project.mkdir()
+            (project / "pom.xml").write_text(
+                "<project><modules><module>core</module>"
+                "<module>web</module></modules></project>")
+            plan = build_plan(make_args(project, "pit"))
+            self.assertEqual(["core", "web"], plan["pit"]["modules"])
+            self.assertIn("whole Maven reactor", plan["pit"]["scope_warning"])
+            self.assertIn("--module", plan["pit"]["scope_warning"])
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project"); project.mkdir()
+            (project / "build.gradle.kts").write_text("plugins {}")
+            plan = build_plan(make_args(project, "pit"))
+            self.assertIn("Gradle", plan["error"])
+            self.assertIsNone(plan["preflight"])
+            self.assertIsNone(plan["mutation_command"])
+
+    def test_unsupported_runner_named_borp_karma(self):
+        for script, name in (("borp --coverage", "borp"),
+                             ("karma start", "karma")):
+            with tempfile.TemporaryDirectory() as tmp:
+                project = make_js_project(tmp, {"scripts": {"test": script}})
+                found = run_mutation.detect_unsupported_js_runner(project)
+                self.assertIn(name, found["runner"])
+                self.assertIn(name, found["error"])

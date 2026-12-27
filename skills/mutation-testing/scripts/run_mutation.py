@@ -158,6 +158,7 @@ def run_command(command, cwd, timeout=None, env=None):
     return {
         "command": command,
         "exit_code": code,
+        "timed_out": code is None,
         "passed": code == 0,
         "duration_s": round(time.monotonic() - started, 3),
         "output_tail": out[-8000:],
@@ -167,6 +168,45 @@ def run_command(command, cwd, timeout=None, env=None):
 def _version_tuple(text):
     match = re.search(r"(\d+)\.(\d+)\.(\d+)", str(text or ""))
     return tuple(int(part) for part in match.groups()) if match else None
+
+
+def _version_tuple_partial(text):
+    """^3 / ^5.7 / 3 -> floor tuple (3,0,0)/(5,7,0); None if no digits."""
+    m = re.search(r"(\d+)(?:\.(\d+))?(?:\.(\d+))?", str(text or ""))
+    if not m or not re.search(r"\d", str(text or "")):
+        return None
+    return tuple(int(g) if g else 0 for g in m.groups())
+
+
+def lockfile_resolved_version(project, package):
+    """Resolved version from package-lock/pnpm-lock/yarn.lock, or None."""
+    project = Path(project)
+    lock = project / "package-lock.json"
+    if lock.is_file():
+        try:
+            data = json.loads(lock.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        entry = (data.get("packages") or {}).get(f"node_modules/{package}")
+        if isinstance(entry, dict) and entry.get("version"):
+            return entry["version"]
+        entry = (data.get("dependencies") or {}).get(package)
+        if isinstance(entry, dict) and entry.get("version"):
+            return entry["version"]
+    pnpm = project / "pnpm-lock.yaml"
+    if pnpm.is_file():
+        text = pnpm.read_text(encoding="utf-8", errors="replace")
+        m = re.search(rf"(?m)^\s*/{re.escape(package)}@([0-9][^:\s(]*)", text) or \
+            re.search(rf"(?m)^\s*{re.escape(package)}:\s*\n\s*specifier:[^\n]*\n\s*version:\s*([0-9][^\s(]*)", text)
+        if m:
+            return m.group(1)
+    yarn = project / "yarn.lock"
+    if yarn.is_file():
+        text = yarn.read_text(encoding="utf-8", errors="replace")
+        m = re.search(rf'(?ms)^"?{re.escape(package)}@[^\n]*:\n(?:\s+[^\n]*\n)*?\s+version[: ]+"?([0-9][^"\s]*)', text)
+        if m:
+            return m.group(1)
+    return None
 
 
 def read_package_json(project):
@@ -270,6 +310,8 @@ def discover_js(project, override=None):
     return discovery
 
 UNSUPPORTED_JS_RUNNERS = (("node --test", "node --test"),
+                          ("borp", "borp (node:test wrapper)"),
+                          ("karma", "karma"),
                           ("bun test", "bun test"),
                           ("deno test", "deno test"))
 
@@ -283,9 +325,27 @@ def detect_unsupported_js_runner(project):
                     "error": (f"test script uses {name}, which has no "
                               "StrykerJS runner plugin; installing only "
                               "the core would fail late. Use manual mode "
+                              "(control + claim + witness; witness via "
+                              f"{name}) or add a supported runner "
+                              "(vitest/jest/mocha/tap) in the project "
+                              "first"),
+                    "manual_witness_suggestion": name}
+    package = read_package_json(project)
+    deps = {}
+    for section in ("devDependencies", "dependencies"):
+        if isinstance(package.get(section), dict):
+            deps.update(package[section])
+    for dep, name in (("borp", "borp (node:test wrapper)"),
+                      ("karma", "karma")):
+        if dep in deps:
+            return {"runner": name, "test_script": script,
+                    "error": (f"project depends on {name}, which has no "
+                              "StrykerJS runner plugin; installing only "
+                              "the core would fail late. Use manual mode "
                               "(control + claim + witness) or add a "
                               "supported runner (vitest/jest/mocha/tap) "
-                              "in the project first")}
+                              "in the project first"),
+                    "manual_witness_suggestion": name}
     return None
 
 SUPPORTED_JS_RUNNERS = ("vitest", "jest", "mocha", "tap")
@@ -352,6 +412,50 @@ def detect_pit_build_tool(project):
     elif not pom:
         record["warning"] = "no pom.xml or Gradle build file detected at project root"
     return record
+
+
+def manifest_error(project, tool):
+    """Adapter manifest must exist; loose source files are not a project."""
+    project = Path(project)
+    def any_file(pattern):
+        return any("node_modules" not in q.parts and "target" not in q.parts
+                   for q in project.rglob(pattern))
+    if tool == "cargo-mutants" and not any_file("Cargo.toml"):
+        return ("no Cargo.toml found: this is not a Cargo project, so "
+                "cargo-mutants has nothing to mutate; loose .rs files "
+                "do not make a crate. Use manual mode or point --project "
+                "at the crate root")
+    if tool == "stryker-net" and not (any_file("*.csproj")
+                                      or any_file("*.sln")):
+        return ("no .csproj/.sln found: this is not a .NET project, so "
+                "Stryker.NET has nothing to mutate. Use manual mode or "
+                "point --project at the solution root")
+    if tool == "stryker" and not (project / "package.json").is_file():
+        return ("no package.json found: this is not a JS/TS project, so "
+                "StrykerJS has nothing to mutate. Use manual mode or "
+                "point --project at the package root")
+    if tool == "mutmut" and not any((project / n).is_file() for n in
+                                    ("pyproject.toml", "setup.py",
+                                     "setup.cfg", "requirements.txt")):
+        return ("no pyproject.toml/setup.py/setup.cfg/requirements.txt "
+                "found: mutmut needs a Python project manifest. Use "
+                "manual mode or point --project at the project root")
+    return None
+
+
+def discover_maven_modules(project):
+    """Module dirs from root pom <modules>, for scope suggestion."""
+    project = Path(project)
+    pom = project / "pom.xml"
+    modules = []
+    if pom.is_file():
+        text = pom.read_text(encoding="utf-8", errors="replace")
+        block = re.search(r"(?s)<modules>(.*?)</modules>", text)
+        if block:
+            modules = [m.strip() for m in
+                       re.findall(r"<module>([^<]+)</module>", block.group(1))
+                       if m.strip()]
+    return modules
 
 
 def discover_dotnet_scope(project):
@@ -455,6 +559,37 @@ def mutmut_project_deps(project):
     return {"manager": kind}
 
 
+PYTEST_PLUGIN_BY_OPTION = {"--cov": "pytest-cov", "--mock": "pytest-mock",
+                           "--asyncio-mode": "pytest-asyncio",
+                           "--benchmark": "pytest-benchmark",
+                           "--timeout": "pytest-timeout",
+                           "-p no:cacheprovider": None}
+KNOWN_PYTEST_PLUGINS = ("pytest-cov", "pytest-mock", "pytest-asyncio",
+                        "pytest-benchmark", "pytest-timeout",
+                        "pytest-xdist", "pytest-django", "pytest-env")
+
+
+def mutmut_test_plugins(project):
+    """Pytest plugins the suite needs: addopts options + dependency-groups."""
+    project = Path(project)
+    found = []
+    texts = []
+    for name in ("pyproject.toml", "pytest.ini", "setup.cfg", "tox.ini"):
+        path = project / name
+        if path.is_file():
+            texts.append(path.read_text(encoding="utf-8", errors="replace"))
+    blob = "\n".join(texts)
+    for option, plugin in PYTEST_PLUGIN_BY_OPTION.items():
+        if plugin and option in blob and plugin not in found:
+            found.append(plugin)
+    groups = re.search(r"(?ms)^\[dependency-groups\](.*?)(?=^\[|\Z)", blob)
+    if groups:
+        for plugin in KNOWN_PYTEST_PLUGINS:
+            if plugin in groups.group(1) and plugin not in found:
+                found.append(plugin)
+    return found
+
+
 def mutmut_deps_install_command(venv_dir, copy_dir, kind):
     pip = shlex.quote(str(Path(venv_dir) / "bin" / "pip"))
     if kind == "requirements":
@@ -507,7 +642,8 @@ def test_runner_compat(project, test_runner):
     if not test_runner:
         return None
     record = {"test_runner": test_runner, "declared": None,
-              "installed_version": None, "checked_version": None,
+              "installed_version": None, "lockfile_version": None,
+              "checked_version": None, "version_source": None,
               "known_range": None, "status": "unknown", "detail": None}
     package = read_package_json(project)
     for section in ("devDependencies", "dependencies"):
@@ -522,8 +658,17 @@ def test_runner_compat(project, test_runner):
                 installed.read_text(encoding="utf-8")).get("version")
         except (OSError, ValueError):
             pass
-    checked = _version_tuple(record["installed_version"]
-                             or record["declared"])
+    record["lockfile_version"] = lockfile_resolved_version(
+        project, test_runner)
+    checked = _version_tuple(record["installed_version"])
+    source = "node_modules" if checked else None
+    if checked is None:
+        checked = _version_tuple(record["lockfile_version"])
+        source = "lockfile" if checked else None
+    if checked is None:
+        checked = _version_tuple_partial(record["declared"])
+        source = "declared-range-floor" if checked else None
+    record["version_source"] = source
     if checked:
         record["checked_version"] = ".".join(str(p) for p in checked)
     bounds = TEST_RUNNER_COMPAT.get(test_runner)
@@ -535,7 +680,8 @@ def test_runner_compat(project, test_runner):
     record["known_range"] = f">={bounds[0]} <{bounds[1]}"
     if checked is None:
         record["detail"] = (f"could not determine the {test_runner} "
-                            "version from package.json or node_modules")
+                            "version from package.json, lockfile, or "
+                            "node_modules")
         return record
     # TypeScript >=7 needs Stryker >=10.2.0 (pinned default); record it.
     ts_declared = None
@@ -543,7 +689,8 @@ def test_runner_compat(project, test_runner):
         deps = package.get(section)
         if isinstance(deps, dict) and "typescript" in deps:
             ts_declared = deps["typescript"]; break
-    ts = _version_tuple(ts_declared)
+    ts = (_version_tuple(lockfile_resolved_version(project, "typescript"))
+          or _version_tuple_partial(ts_declared))
     if ts and ts >= (7, 0, 0):
         record["typescript"] = ".".join(str(x) for x in ts)
         record["typescript_note"] = "TypeScript >=7 requires Stryker >=10.2.0"
@@ -598,9 +745,18 @@ def pit_plan(args, version):
     enabled = (detected or requested) and not disabled
     plugin_version = junit5_plugin_version(
         version, getattr(args, "junit5_plugin_version", None))
+    modules = discover_maven_modules(args.project)
     return {
         "build": build,
         "error": build.get("error"),
+        "modules": modules,
+        "suggested_module": (modules[0] if len(modules) == 1 else None),
+        "scope_warning": (None if getattr(args, "module", None)
+                          or not modules else
+                          "no --module chosen: PIT would run the whole "
+                          f"Maven reactor ({len(modules)} modules: "
+                          f"{', '.join(modules[:8])}); consider "
+                          "--module <one of them>"),
         "version": version,
         "module": getattr(args, "module", None),
         "target_classes": _csv(getattr(args, "target_classes", None)),
@@ -966,6 +1122,11 @@ MESSAGE_STRING_HINTS = ("raise ", "warn", "Error(", "Exception(",
 def summarise(mutants, changed_ranges=None, scoped_test_files=None):
     counts = Counter(m["status"] for m in mutants)
     summary = {"total": len(mutants), "counts": dict(counts), "diff": None}
+    if counts.get("Timeout"):
+        summary["timeout_label"] = (
+            f"{counts['Timeout']} mutant(s) timed out: inconclusive, "
+            "not proven killed; any score including them is incomplete")
+        summary["incomplete"] = True
     if counts.get("NoCoverage"):
         summary["no_coverage_label"] = (
             "no coverage from the selected tests (--test-files scoped); "
@@ -1080,6 +1241,11 @@ def default_preflight(args, result=None):
 
 
 def tool_run(args, copy_dir, result):
+    manifest = manifest_error(args.project, args.tool)
+    if manifest:
+        result["manifest_error"] = manifest
+        result["notes"].append(manifest)
+        return 3
     disk = disk_check(getattr(args, "work_dir", None) or Path(copy_dir).parent)
     result["disk"] = disk
     if not disk["ok"]:
@@ -1272,6 +1438,20 @@ def tool_run(args, copy_dir, result):
     if result.get("no_coverage_label") and _csv(getattr(args, "test_files", None)):
         result["notes"].append("NoCoverage means: " + result["no_coverage_label"])
     result["mutants"] = mutants
+    if result.get("timeout_label"):
+        result["notes"].append(result["timeout_label"])
+    if not result["mutation"]["passed"]:
+        # Report exists but the command failed/timed out: counts are
+        # partial evidence, never a clean success exit.
+        result["incomplete"] = True
+        result["notes"].append(
+            "mutation command did not finish cleanly "
+            f"(exit {result['mutation']['exit_code']}"
+            + (", timed out" if result["mutation"].get("timed_out")
+               else "")
+            + "); counts above are incomplete and timeouts are "
+              "inconclusive, not killed")
+        return 3
 
     if args.rerun:
         rerun = run_command(command, copy_dir, args.timeout)
@@ -1310,8 +1490,14 @@ def build_plan(args):
                    and not getattr(args, "test_runner", None) else None)
     windows_only = (detect_windows_only_dotnet(args.project)
                     if args.tool == "stryker-net" else None)
+    manifest = manifest_error(args.project, args.tool)
+    test_plugins = (mutmut_test_plugins(args.project)
+                    if args.tool == "mutmut" else [])
+    if test_plugins and not _csv(getattr(args, "test_deps", None)):
+        args.test_deps = ",".join(test_plugins)
     plan = {
         "project": str(Path(args.project).resolve()),
+        "manifest_error": manifest,
         "tool": args.tool,
         "version": version,
         "out": str(Path(args.out).resolve()) if args.out else None,
@@ -1354,6 +1540,7 @@ def build_plan(args):
             getattr(args, "allow_incompatible_test_runner", False)),
         "pit": pit,
         "mutmut": ({
+            "detected_test_plugins": test_plugins,
             "source_paths": _csv(getattr(args, "source_paths", None)),
             "only_mutate": _csv(getattr(args, "only_mutate", None)),
             "test_files": _csv(getattr(args, "test_files", None)),
@@ -1400,6 +1587,8 @@ def build_plan(args):
         "original_modified": False,
     }
     errors = []
+    if manifest:
+        errors.append(manifest)
     if discovery and discovery.get("error") and not getattr(
             args, "skip_install", False):
         errors.append(discovery["error"])
@@ -1420,6 +1609,13 @@ def build_plan(args):
     if windows_only:
         errors.append(windows_only["error"])
     plan["error"] = "; ".join(errors) if errors else None
+    if plan["error"]:
+        # An errored plan must not display runnable commands that
+        # contradict the error (e.g. mvn commands for a Gradle project).
+        plan["preflight"] = None
+        plan["mutation_command"] = None
+        plan["install_command"] = None
+        plan["tool_install_command"] = None
     if args.tool == "manual":
         validation = {"file_exists": False, "find_occurrences": None,
                       "error": None}
