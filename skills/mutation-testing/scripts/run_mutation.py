@@ -1400,7 +1400,15 @@ def tool_run(args, copy_dir, result):
     command = mutation_command(args.tool, result["version"], copy_dir, args)
     result["mutation"] = run_command(command, copy_dir, args.timeout)
     report = find_report(args.tool, copy_dir)
-    if not result["mutation"]["passed"]:
+    # cargo-mutants exit 2 = survivors found, complete report (not failure).
+    findings_exit = (args.tool == "cargo-mutants"
+                     and result["mutation"].get("exit_code") == 2
+                     and not result["mutation"].get("timed_out"))
+    if findings_exit:
+        result["notes"].append(
+            "cargo-mutants exit 2: surviving mutants found; "
+            "report is complete")
+    if not result["mutation"]["passed"] and not findings_exit:
         tail = (result["mutation"].get("output_tail") or "").strip()
         result["notes"].append(
             f"mutation command failed (exit "
@@ -1440,7 +1448,7 @@ def tool_run(args, copy_dir, result):
     result["mutants"] = mutants
     if result.get("timeout_label"):
         result["notes"].append(result["timeout_label"])
-    if not result["mutation"]["passed"]:
+    if not result["mutation"]["passed"] and not findings_exit:
         # Report exists but the command failed/timed out: counts are
         # partial evidence, never a clean success exit.
         result["incomplete"] = True
