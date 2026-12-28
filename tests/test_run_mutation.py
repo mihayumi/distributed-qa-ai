@@ -799,3 +799,60 @@ class Eval20261227FixesTest(unittest.TestCase):
                 found = run_mutation.detect_unsupported_js_runner(project)
                 self.assertIn(name, found["runner"])
                 self.assertIn(name, found["error"])
+
+
+class Eval20261228Test(unittest.TestCase):
+    def test_mass_runtime_error_is_incomplete_failed(self):
+        mutants = ([{"file": "a.ts", "line": i, "status": "RuntimeError",
+                     "mutator": "x", "description": ""} for i in range(54)]
+                   + [{"file": "a.ts", "line": 99, "status": "NoCoverage",
+                       "mutator": "x", "description": ""}])
+        summary = summarise(mutants)
+        self.assertTrue(summary["incomplete"])
+        self.assertTrue(summary["error_run_failed"])
+        self.assertIn("RuntimeError", summary["error_label"])
+
+    def test_csv_string_not_characters(self):
+        self.assertEqual(["pytest-cov"], run_mutation._csv("pytest-cov"))
+        self.assertEqual(["a", "b"], run_mutation._csv("a,b"))
+
+    def test_mutmut_plan_preflight_scoped_and_hypothesis(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project"); project.mkdir()
+            (project / "pyproject.toml").write_text(
+                "[project]\nname='x'\n[dependency-groups]\n"
+                "dev=['pytest-cov>=5','hypothesis>=6']\n")
+            args = make_args(project, "mutmut")
+            args.test_files = ["test_x.py"]
+            plan = build_plan(args)
+            self.assertIn("tool/bin/python' -m pytest -q test_x.py",
+                          plan["preflight"])
+            self.assertEqual(["pytest-cov", "hypothesis"],
+                             plan["mutmut"]["test_deps"])
+            self.assertIn("hypothesis", plan["tool_install_command"])
+
+    def test_pit_junit5_in_module(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project")
+            (project / "rdm-ui").mkdir(parents=True)
+            (project / "pom.xml").write_text(
+                "<project><modules><module>rdm-ui</module></modules></project>")
+            (project / "rdm-ui" / "pom.xml").write_text(
+                "<project><dependency><artifactId>junit-jupiter-api"
+                "</artifactId></dependency></project>")
+            args = make_args(project, "pit"); args.module = "rdm-ui"
+            plan = build_plan(args)
+            self.assertTrue(plan["pit"]["junit5"]["detected"])
+            self.assertTrue(plan["pit"]["junit5"]["enabled"])
+
+    def test_manual_install_once_plan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = make_js_project(tmp, {"scripts": {"test": "node t.js"}})
+            (project / "package-lock.json").write_text("{}")
+            args = make_args(project, "manual")
+            args.file = "src/a.js"; args.find = "x"; args.replace = "y"
+            args.witness = "node t.js"; args.manual_install = True; args.claim = ""
+            (project / "src").mkdir(exist_ok=True)
+            (project / "src" / "a.js").write_text("x")
+            plan = build_plan(args)
+            self.assertEqual("npm ci", plan["install_command"])

@@ -33,6 +33,8 @@ def normalise(path):
                 "mutator": m["mutatorName"],
                 "status": m["status"],
                 "replacement": m.get("replacement", ""),
+                "description": m.get("description", ""),
+                "status_reason": m.get("statusReason", ""),
                 "killing_tests": [tests.get(i, i) for i in m.get("killedBy", [])],
             })
     return mutants

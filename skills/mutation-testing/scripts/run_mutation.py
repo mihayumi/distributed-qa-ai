@@ -590,6 +590,34 @@ def mutmut_test_plugins(project):
     return found
 
 
+KNOWN_TEST_LIBS = ("hypothesis", "factory-boy", "faker", "freezegun",
+                   "responses", "pytest-asyncio", "pytest-cov",
+                   "pytest-mock", "pytest-benchmark", "pytest-timeout",
+                   "pytest-xdist", "pytest-django", "pytest-env")
+
+
+def mutmut_detected_test_deps(project):
+    """Test libraries declared in [dependency-groups], plugin or not.
+
+    hypothesis and friends are not pytest plugins, so the plugin scan
+    missed them and a full-suite preflight would fail on import.
+    """
+    project = Path(project)
+    path = project / "pyproject.toml"
+    if not path.is_file():
+        return []
+    blob = path.read_text(encoding="utf-8", errors="replace")
+    groups = re.search(r"(?ms)^\[dependency-groups\](.*?)(?=^\[|\Z)", blob)
+    if not groups:
+        return []
+    found = []
+    for name in re.findall(r'["\']([A-Za-z0-9_.-]+)', groups.group(1)):
+        norm = name.lower().replace("_", "-")
+        if norm in KNOWN_TEST_LIBS and norm not in found:
+            found.append(norm)
+    return found
+
+
 def mutmut_deps_install_command(venv_dir, copy_dir, kind):
     pip = shlex.quote(str(Path(venv_dir) / "bin" / "pip"))
     if kind == "requirements":
@@ -707,11 +735,20 @@ def test_runner_compat(project, test_runner):
     return record
 
 
-def detect_junit5(project):
-    """Generic JUnit 5 signal in Maven/Gradle build files."""
+def detect_junit5(project, module=None):
+    """Generic JUnit 5 signal in Maven/Gradle build files.
+
+    Checks the root, the chosen Maven module, and child pom.xml files:
+    multi-module projects often declare JUnit 5 only in the module.
+    """
     project = Path(project)
     candidates = ["pom.xml", "build.gradle", "build.gradle.kts",
                   "gradle/libs.versions.toml"]
+    if module:
+        candidates += [f"{module}/pom.xml", f"{module}/build.gradle",
+                       f"{module}/build.gradle.kts"]
+    candidates += [str(p.relative_to(project))
+                   for p in sorted(project.glob("*/pom.xml"))]
     for name in candidates:
         path = project / name
         if path.is_file():
@@ -739,7 +776,7 @@ def junit5_plugin_version(pit_version, override=None):
 
 def pit_plan(args, version):
     build = detect_pit_build_tool(args.project)
-    detected = detect_junit5(args.project)
+    detected = detect_junit5(args.project, getattr(args, "module", None))
     requested = bool(getattr(args, "junit5", False))
     disabled = bool(getattr(args, "no_junit5", False))
     enabled = (detected or requested) and not disabled
@@ -839,7 +876,13 @@ def ensure_pit_junit5_plugin(copy_dir, pit_version, plugin_version):
 
 
 def _csv(values):
-    """Flatten repeatable CLI options that may also be comma-separated."""
+    """Flatten repeatable CLI options that may also be comma-separated.
+
+    A plain string is one comma-separated value, not an iterable of
+    characters (that bug recorded test_deps as ["p","y",...]).
+    """
+    if isinstance(values, str):
+        values = [values]
     flattened = []
     for value in values or []:
         flattened.extend(part.strip() for part in str(value).split(",")
@@ -1091,6 +1134,7 @@ def normalise_stryker(path):
                 "mutator": m.get("mutatorName", ""),
                 "description": m.get("description", ""),
                 "killing_tests": m.get("killedBy") or [],
+                "status_reason": m.get("statusReason", ""),
                 "detected": status in ("Killed", "Timeout"),
             })
     return mutants
@@ -1127,6 +1171,17 @@ def summarise(mutants, changed_ranges=None, scoped_test_files=None):
             f"{counts['Timeout']} mutant(s) timed out: inconclusive, "
             "not proven killed; any score including them is incomplete")
         summary["incomplete"] = True
+    errors = counts.get("RuntimeError", 0) + counts.get("CompileError", 0)
+    decided = counts.get("Killed", 0) + counts.get("Survived", 0)
+    if errors:
+        summary["error_label"] = (
+            f"{errors} mutant(s) ended in RuntimeError/CompileError: "
+            "inconclusive, not killed or survived; see status_reason "
+            "per mutant to diagnose")
+        summary["incomplete"] = True
+        # Mass errors (or nothing decided) are a failed run, not a score.
+        if decided == 0 or errors >= max(1, len(mutants) // 4):
+            summary["error_run_failed"] = True
     if counts.get("NoCoverage"):
         summary["no_coverage_label"] = (
             "no coverage from the selected tests (--test-files scoped); "
@@ -1162,6 +1217,36 @@ def manual_run(args, copy_dir, result):
             f"(found {original.count(args.find)})")
     digest = hashlib.sha256(original.encode()).hexdigest()
 
+    install_cmd = getattr(args, "install_command", None)
+    if getattr(args, "manual_install", False) and not install_cmd:
+        if (Path(copy_dir) / "package.json").is_file():
+            install_cmd = install_command(copy_dir, discovery=discover_js(copy_dir))
+        else:
+            result["notes"].append(
+                "--manual-install: no package.json in copy; pass "
+                "--install-command for other stacks")
+            return 3
+    if install_cmd:
+        result["install"] = run_command(install_cmd, copy_dir, args.timeout)
+        result["install_command"] = install_cmd
+        if not result["install"]["passed"]:
+            result["notes"].append(
+                "dependency install failed in the temp copy; witness "
+                "was not run")
+            return 3
+        lock = Path(copy_dir) / "package-lock.json"
+        if lock.is_file():
+            try:
+                pkgs = (json.loads(lock.read_text(encoding="utf-8"))
+                        .get("packages") or {})
+                result["resolved_versions"] = {
+                    k.removeprefix("node_modules/"): v.get("version")
+                    for k, v in pkgs.items()
+                    if k.startswith("node_modules/")
+                    and "/" not in k.removeprefix("node_modules/")
+                    and isinstance(v, dict)}
+            except (OSError, ValueError):
+                pass
     cache_env = {"CARGO_TARGET_DIR": str(Path(copy_dir).parent / "cargo-target"),
                  "GOCACHE": str(Path(copy_dir).parent / "go-cache"),
                  "PYTHONDONTWRITEBYTECODE": "1"}
@@ -1448,6 +1533,13 @@ def tool_run(args, copy_dir, result):
     result["mutants"] = mutants
     if result.get("timeout_label"):
         result["notes"].append(result["timeout_label"])
+    if result.get("error_label"):
+        result["notes"].append(result["error_label"])
+    if result.get("error_run_failed"):
+        result["notes"].append(
+            "RuntimeError/CompileError in mass (or no decided mutants): "
+            "treating as incomplete failed run, not a clean success")
+        return 3
     if not result["mutation"]["passed"] and not findings_exit:
         # Report exists but the command failed/timed out: counts are
         # partial evidence, never a clean success exit.
@@ -1501,8 +1593,12 @@ def build_plan(args):
     manifest = manifest_error(args.project, args.tool)
     test_plugins = (mutmut_test_plugins(args.project)
                     if args.tool == "mutmut" else [])
-    if test_plugins and not _csv(getattr(args, "test_deps", None)):
-        args.test_deps = ",".join(test_plugins)
+    detected_deps = (mutmut_detected_test_deps(args.project)
+                     if args.tool == "mutmut" else [])
+    if not _csv(getattr(args, "test_deps", None)):
+        merged = list(dict.fromkeys(test_plugins + detected_deps))
+        if merged:
+            args.test_deps = ",".join(merged)
     plan = {
         "project": str(Path(args.project).resolve()),
         "manifest_error": manifest,
@@ -1512,7 +1608,13 @@ def build_plan(args):
         "excluded_dirs": sorted(EXCLUDED_DIRS),
         "preflight": (args.witness if args.tool == "manual"
                       else args.preflight
-                      or default_preflight(args, {"js": discovery})),
+                      or (mutmut_preflight_command(
+                              "<temp>/tool",
+                              getattr(args, "test_files", None),
+                              getattr(args, "test_selection", None))
+                          if args.tool == "mutmut"
+                          and not getattr(args, "skip_tool_install", False)
+                          else default_preflight(args, {"js": discovery}))),
         "mutation_command": (None if args.tool == "manual" else
                              mutation_command(args.tool, version,
                                               "<temp-copy>", args)),
@@ -1549,6 +1651,7 @@ def build_plan(args):
         "pit": pit,
         "mutmut": ({
             "detected_test_plugins": test_plugins,
+            "detected_test_deps": detected_deps,
             "source_paths": _csv(getattr(args, "source_paths", None)),
             "only_mutate": _csv(getattr(args, "only_mutate", None)),
             "test_files": _csv(getattr(args, "test_files", None)),
@@ -1639,6 +1742,12 @@ def build_plan(args):
                     validation["error"] = (
                         f"--find must occur exactly once in {args.file} "
                         f"(found {validation['find_occurrences']})")
+        manual_install = getattr(args, "install_command", None)
+        if getattr(args, "manual_install", False) and not manual_install:
+            manual_install = (
+                install_command(args.project, discovery=discover_js(args.project))
+                if (Path(args.project) / "package.json").is_file() else None)
+        plan["install_command"] = manual_install
         plan["manual"] = {"file": args.file, "find": args.find,
                           "replace": args.replace, "claim": args.claim,
                           "witness": args.witness, "validation": validation}
@@ -1742,6 +1851,12 @@ def main(argv=None):
     parser.add_argument("--replace", help="manual: replacement text")
     parser.add_argument("--claim", default="", help="manual: claim falsified")
     parser.add_argument("--witness", help="manual: witness test command")
+    parser.add_argument("--manual-install", action="store_true",
+                        help="manual: install JS dependencies once in the "
+                             "copy (lockfile-respecting) before the witness")
+    parser.add_argument("--install-command",
+                        help="manual: explicit dependency install command, "
+                             "run once in the copy before the witness")
     args = parser.parse_args(argv)
 
     stryker_only = (args.test_runner or
@@ -1769,6 +1884,8 @@ def main(argv=None):
         parser.error("PIT options require --tool pit")
     if args.junit5 and args.no_junit5:
         parser.error("--junit5 and --no-junit5 are mutually exclusive")
+    if (args.manual_install or args.install_command) and args.tool != "manual":
+        parser.error("--manual-install/--install-command require --tool manual")
     if args.tool == "manual" and not all(
             [args.file, args.find, args.replace is not None, args.witness]):
         parser.error("manual mode requires --file, --find, --replace, --witness")
