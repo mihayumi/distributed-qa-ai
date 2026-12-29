@@ -53,5 +53,6 @@ rust-urlencoding slice via cargo-mutants: 35 killed / 3 survived /
 ## Known gaps
 
 - Live with-skill vs without-skill behavioral run: pending.
+- Trigger rate is still reported by the keyword proxy only. A live-model harness now exists (`evals/measure_trigger.py`, run manually via the `trigger-eval` workflow with `ANTHROPIC_API_KEY`); no run has been published yet.
 - Adapters beyond PIT, StrykerJS, mutmut, Stryker.NET and cargo-mutants: method only, untested.
 - Unit test count is not restated here because it drifted between this file and CI; take it from the CI log.
