@@ -1,0 +1,41 @@
+name: trigger-eval
+
+# Spends model tokens and needs the ANTHROPIC_API_KEY repository secret,
+# so it is manual only. Run it after editing the SKILL.md description.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model id used for the activation decision
+        required: true
+      fail_under:
+        description: Minimum accuracy to keep the job green (0 disables)
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Measure trigger rate on a live model
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          python3 skills/mutation-testing/evals/measure_trigger.py \
+            --model "${{ inputs.model }}" \
+            --out trigger-report.json \
+            --fail-under "${{ inputs.fail_under }}"
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trigger-report
+          path: trigger-report.json
+          if-no-files-found: ignore
