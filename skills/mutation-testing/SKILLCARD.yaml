@@ -1,5 +1,5 @@
 name: mutation-testing
-version: 0.5.2
+version: 0.5.11
 owner: Michelee Ayumi Murai
 license: MIT
 description: >-
@@ -22,8 +22,8 @@ limitations:
     adapter yet.
   - mutmut "suspicious" mutants are reported separately, never counted
     as killed.
-  - Behavioural evals are defined but a live with-skill vs without-skill
-    model run has not been published yet; see BENCHMARK.md.
+  - Behavioral evals are defined but a live with-skill vs without-skill
+    model run has not been published yet; see BENCHMARK.md
 risks_and_mitigations:
   - risk: Score gaming (blanket equivalents, weakened production code)
     mitigation: Equivalents need reason+confidence; production code is
