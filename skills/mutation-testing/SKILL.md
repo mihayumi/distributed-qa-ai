@@ -4,7 +4,7 @@ license: MIT
 compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#), cargo-mutants (Rust).
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.5.11
+  version: 0.5.12
 description: Runs mutation testing scoped to a diff, module, whole project, or baseline audit of an existing suite; triages survivors, flags equivalents, proposes manual/domain mutants and witness tests. Use when whether tests really catch bugs is in doubt, including "meus testes pegam bug?", "meus testes são bons/fortes?", "are my tests actually strong?", "fortalecer testes de uma classe/módulo", "cobertura alta mas bug passa" / high coverage but bugs slip through; or mentions mutation testing, teste mutante, mutação de código, PIT, Stryker, Stryker.NET, mutmut, cargo-mutants, mutation score, PR test-quality review, or improving existing tests before new PRs. Not for coverage-only reports (unless doubting tests catch bugs), load/E2E generation, fixing production bugs, explaining concepts, generic PR review, or dependency updates. Installs nothing into the target repository.
 ---
 
@@ -109,7 +109,16 @@ Maven commands. Stryker.NET and cargo-mutants dry-runs suggest scope
 candidates and warn when the whole solution/crate would run. mutmut
 corrects `source_paths` to the package root with `only_mutate` scoping
 and supports `--test-selection` (pytest `-k`). NoCoverage under
-`--test-files` is labelled as no coverage from the selected tests. This skill must not add
+`--test-files` is labelled as no coverage from the selected tests, and
+when NoCoverage dominates the slice (>80% of mutants) the report warns
+the slice is mismatched instead of letting the decided-only score stand
+alone. The tap preflight runs with `--no-coverage` so tap's default
+100% coverage gate cannot fail a green scoped preflight. A config-only
+`pyproject.toml` (no `[project]`/`[build-system]`) is not an
+installable package: mutmut skips the editable install, records the
+deviation, and lets the scoped preflight decide with the copy on
+`PYTHONPATH`; a failed project install falls back the same way and
+only aborts if that preflight fails. This skill must not add
 dependencies, plugins, or config files to the target repository.
 
 - **Pinned version:** the command declares the exact tool version, so results
@@ -286,9 +295,10 @@ real gaps.
 - .NET: a VSTest/testhost hang, loopback failure or "no tests discovered"
   in a sandbox is an environment block, not a mutation result. Fall back
   to CI for the tool run and label local tool modes as blocked.
-- `node --test`, `bun test` and `deno test` have no StrykerJS runner
-  plugin: the runner stops early and suggests manual mode instead of
-  installing only the core and failing late.
+- `node --test` (including loader flags before it, e.g.
+  `node --import tsx --test`), `bun test` and `deno test` have no
+  StrykerJS runner plugin: the runner stops early and suggests manual
+  mode instead of installing only the core and failing late.
 - Preflight is slice-scoped when scope options are given; performance
   or network tests outside the slice are quarantine to report, never a
   reason to mutate on a red slice.

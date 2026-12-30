@@ -309,18 +309,51 @@ def discover_js(project, override=None):
         discovery["manager_unavailable"] = discovery["manager"]
     return discovery
 
-UNSUPPORTED_JS_RUNNERS = (("node --test", "node --test"),
-                          ("borp", "borp (node:test wrapper)"),
+UNSUPPORTED_JS_RUNNERS = (("borp", "borp (node:test wrapper)"),
                           ("karma", "karma"),
                           ("bun test", "bun test"),
                           ("deno test", "deno test"))
 
 
+NODE_VALUE_FLAGS = {"--import", "--loader", "--experimental-loader",
+                    "-r", "--require", "--conditions", "-C",
+                    "--input-type", "--max-old-space-size"}
+
+
+def script_uses_node_test_runner(script):
+    """True when a node invocation carries --test among its own flags.
+
+    Loader flags may precede it (`node --import tsx --test ...`), so
+    scan node's flag tokens, skipping values of flags that take one.
+    A --test after the script file is that script's argument, not the
+    test runner, and does not count.
+    """
+    for segment in re.split(r"&&|\|\||[;|]", script or ""):
+        try:
+            tokens = shlex.split(segment)
+        except ValueError:
+            tokens = segment.split()
+        for i, token in enumerate(tokens):
+            if Path(token).name not in ("node", "nodejs"):
+                continue
+            j = i + 1
+            while j < len(tokens) and tokens[j].startswith("-"):
+                flag = tokens[j].split("=", 1)[0]
+                if flag == "--test":
+                    return True
+                j += 2 if flag in NODE_VALUE_FLAGS and "=" not in tokens[j] else 1
+    return False
+
+
 def detect_unsupported_js_runner(project):
     """Runners with no StrykerJS plugin: stop early, suggest manual."""
     script = (read_package_json(project).get("scripts") or {}).get("test") or ""
-    for needle, name in UNSUPPORTED_JS_RUNNERS:
-        if needle in script:
+    # node --test is matched on node flags, not as a substring, so
+    # loader flags before --test still name the runner.
+    needles = (((None, "node --test"),)
+               if script_uses_node_test_runner(script) else ())
+    for needle, name in needles + UNSUPPORTED_JS_RUNNERS:
+        if needle is None or needle in script:
             return {"runner": name, "test_script": script,
                     "error": (f"test script uses {name}, which has no "
                               "StrykerJS runner plugin; installing only "
@@ -544,7 +577,13 @@ def detect_windows_only_dotnet(project):
 
 
 def mutmut_project_deps(project):
-    """How to install project deps into the tool venv, by manifest."""
+    """How to install project deps into the tool venv, by manifest.
+
+    A pyproject.toml with neither [project] nor [build-system] is
+    config-only (e.g. pytest settings): it is not an installable
+    package, so `pip install -e .` must be skipped and the scoped
+    preflight decides, with the copy on PYTHONPATH.
+    """
     project = Path(project)
     if (project / "uv.lock").is_file():
         kind = "uv"
@@ -556,7 +595,32 @@ def mutmut_project_deps(project):
         kind = "requirements"
     else:
         return None
-    return {"manager": kind}
+    record = {"manager": kind, "installable": True, "reason": None}
+    pyproject = project / "pyproject.toml"
+    if kind == "pip" and pyproject.is_file() and not (project / "setup.py").is_file():
+        text = pyproject.read_text(encoding="utf-8", errors="replace")
+        if not re.search(r"(?m)^\[(project|build-system)\]", text):
+            record.update(
+                installable=False,
+                reason="pyproject.toml has no [project] or "
+                       "[build-system] section (config-only); the "
+                       "project is not an installable package, so "
+                       "the editable install is skipped and the "
+                       "scoped preflight decides with the copy on "
+                       "PYTHONPATH")
+    return record
+
+
+def mutmut_pythonpath_env(copy_dir):
+    """PYTHONPATH for a non-installed copy: root plus src layout."""
+    copy_dir = Path(copy_dir)
+    entries = [str(copy_dir)]
+    if (copy_dir / "src").is_dir():
+        entries.append(str(copy_dir / "src"))
+    existing = os.environ.get("PYTHONPATH")
+    if existing:
+        entries.append(existing)
+    return {"PYTHONPATH": os.pathsep.join(entries)}
 
 
 PYTEST_PLUGIN_BY_OPTION = {"--cov": "pytest-cov", "--mock": "pytest-mock",
@@ -1187,6 +1251,14 @@ def summarise(mutants, changed_ranges=None, scoped_test_files=None):
             "no coverage from the selected tests (--test-files scoped); "
             "not necessarily uncovered by the full suite"
             if scoped_test_files else "no coverage from the test suite")
+        no_cov = counts["NoCoverage"]
+        if len(mutants) and no_cov / len(mutants) > 0.8:
+            summary["slice_warning"] = (
+                f"mismatched slice: {no_cov}/{len(mutants)} mutants "
+                f"({no_cov / len(mutants):.0%}) have NoCoverage and only "
+                f"{decided} were decided; do not read the decided-only "
+                "score alone. Narrow the mutated source or broaden "
+                "the selected tests, then re-run")
     # Message-string survivors (unasserted error/warning prose) bucket
     # separately so they do not dominate the headline triage.
     msg = [m for m in mutants if m["status"] in ("Survived", "NoCoverage")
@@ -1302,13 +1374,18 @@ def default_preflight(args, result=None):
         if targets:
             cmd += "-Dtest=" + shlex.quote(",".join(targets)) + " "
         return cmd + "test"
-    if args.tool == "stryker" and test_files and getattr(args, "test_runner", None):
+    if args.tool == "stryker" and getattr(args, "test_runner", None) and (
+            test_files or args.test_runner == "tap"):
         manager = ((result or {}).get("js") or {}).get("manager") or "npm"
         prefix = {"npm": "npx", "pnpm": "pnpm exec", "yarn": "yarn",
                   "bun": "bunx"}.get(manager, "npx")
         runner = args.test_runner
         verb = "run " if runner == "vitest" else ""
-        return (f"{prefix} {runner} {verb}"
+        # tap defaults to a 100% coverage gate: a scoped preflight
+        # would go red on coverage with every test green. The
+        # preflight proves the tests pass, not coverage.
+        gate = "--no-coverage " if runner == "tap" else ""
+        return (f"{prefix} {runner} {verb}{gate}"
                 + " ".join(shlex.quote(f) for f in test_files)).strip()
     if args.tool == "cargo-mutants" and _csv(getattr(args, "package", None)):
         return "cargo test " + " ".join(
@@ -1393,6 +1470,19 @@ def tool_run(args, copy_dir, result):
     # venv outside the copy; create that venv first so a bare machine
     # (e.g. CI without pytest installed) can still prove the suite green.
     mutmut_venv = None
+    mutmut_env = None
+    deps_install_failed = None
+    if args.tool == "mutmut":
+        deps_record = mutmut_project_deps(args.project)
+        if deps_record and not deps_record.get("installable", True):
+            mutmut_env = mutmut_pythonpath_env(copy_dir)
+            result["project_deps"] = deps_record
+            result["deps_install"] = {
+                "skipped": True, "passed": None, "duration_s": 0,
+                "reason": deps_record["reason"]}
+            result["notes"].append(
+                "project dependency install skipped (deviation): "
+                + deps_record["reason"])
     if (args.tool == "mutmut" and not args.preflight
             and not getattr(args, "skip_tool_install", False)):
         mutmut_venv = Path(copy_dir).parent / "tool"
@@ -1406,28 +1496,39 @@ def tool_run(args, copy_dir, result):
             return 3
         args.mutmut_exe = str(mutmut_venv / "bin" / "mutmut")
         deps = mutmut_project_deps(args.project)
-        if deps:
+        if deps and deps.get("installable", True):
             result["project_deps"] = deps
             result["deps_install"] = run_command(
                 mutmut_deps_install_command(mutmut_venv, copy_dir,
                                             deps["manager"]),
                 copy_dir, args.timeout)
             if not result["deps_install"]["passed"]:
+                # A legacy/non-installable manifest must not abort a
+                # slice that needs no install: fall back to the copy
+                # on PYTHONPATH and let the scoped preflight decide.
+                deps_install_failed = deps["manager"]
+                mutmut_env = mutmut_pythonpath_env(copy_dir)
                 result["notes"].append(
                     "project dependency install into the tool venv "
-                    f"failed ({deps['manager']} manifest); preflight "
-                    "collection would fail on missing imports, so "
-                    "mutation was not run")
-                return 3
+                    f"failed ({deps['manager']} manifest); deviation: "
+                    "trying the scoped preflight with the copy on "
+                    "PYTHONPATH instead of aborting. Mutation runs "
+                    "only if that preflight passes")
     preflight_cmd = args.preflight or (
         mutmut_preflight_command(mutmut_venv, getattr(args, "test_files", None),
                                  getattr(args, "test_selection", None))
         if mutmut_venv else default_preflight(args, result))
-    result["preflight"] = run_command(preflight_cmd, copy_dir, args.timeout)
+    result["preflight"] = run_command(preflight_cmd, copy_dir, args.timeout,
+                                      env=mutmut_env)
     if not result["preflight"]["passed"]:
         result["notes"].append(
             "preflight reference run failed; mutation on a red/flaky "
-            "suite is meaningless, so the tool was not run")
+            "suite is meaningless, so the tool was not run"
+            + (f". The project dependency install had already failed "
+               f"({deps_install_failed} manifest) and the PYTHONPATH "
+               "fallback preflight failed too, so the slice does need "
+               "an installable package or its dependencies"
+               if deps_install_failed else ""))
         return 2
 
     # Install the mutation tool only after the green reference run, so
@@ -1483,7 +1584,8 @@ def tool_run(args, copy_dir, result):
         result["pnpm_plugin_config"] = ensure_pnpm_stryker_config(
             copy_dir, getattr(args, "test_runner", None))
     command = mutation_command(args.tool, result["version"], copy_dir, args)
-    result["mutation"] = run_command(command, copy_dir, args.timeout)
+    result["mutation"] = run_command(command, copy_dir, args.timeout,
+                                     env=mutmut_env)
     report = find_report(args.tool, copy_dir)
     # cargo-mutants exit 2 = survivors found, complete report (not failure).
     findings_exit = (args.tool == "cargo-mutants"
@@ -1530,6 +1632,8 @@ def tool_run(args, copy_dir, result):
                             _csv(getattr(args, "test_files", None))))
     if result.get("no_coverage_label") and _csv(getattr(args, "test_files", None)):
         result["notes"].append("NoCoverage means: " + result["no_coverage_label"])
+    if result.get("slice_warning"):
+        result["notes"].append(result["slice_warning"])
     result["mutants"] = mutants
     if result.get("timeout_label"):
         result["notes"].append(result["timeout_label"])
@@ -1554,7 +1658,7 @@ def tool_run(args, copy_dir, result):
         return 3
 
     if args.rerun:
-        rerun = run_command(command, copy_dir, args.timeout)
+        rerun = run_command(command, copy_dir, args.timeout, env=mutmut_env)
         result["rerun"] = rerun
         report2 = find_report(args.tool, copy_dir)
         if report2 is not None:

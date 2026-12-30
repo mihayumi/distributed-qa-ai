@@ -1,7 +1,7 @@
 # Benchmark — mutation-testing skill
 
 Date: 2026-12-25 (checks run). Version at time of checks: 0.4.0. Current
-skill version: 0.5.11. Metadata aligned on 2026-12-29 — version and counts
+skill version: 0.5.12. Metadata aligned on 2026-12-30 — version and counts
 corrected to match the repository; no check was re-run.
 
 ## Method (honest scope)

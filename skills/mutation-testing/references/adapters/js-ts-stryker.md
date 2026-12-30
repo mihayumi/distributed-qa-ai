@@ -86,7 +86,9 @@ start above a changed line.
 ## Runner notes (evidence-based)
 
 - tap has an official runner plugin; verify a plugin exists before
-  stopping as "unknown runner".
+  stopping as "unknown runner". Its default preflight uses
+  `--no-coverage`: tap's default 100% coverage gate must not fail a
+  scoped preflight whose tests are green.
 - node:test has no Stryker runner: fall back to manual claim mutants,
   labelled small-n.
 - Declared runner is not always the used runner: inspect test

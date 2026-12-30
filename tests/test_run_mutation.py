@@ -856,3 +856,81 @@ class Eval20261228Test(unittest.TestCase):
             (project / "src" / "a.js").write_text("x")
             plan = build_plan(args)
             self.assertEqual("npm ci", plan["install_command"])
+
+
+class Eval20261229And30Test(unittest.TestCase):
+    def test_tap_preflight_disables_coverage_gate(self):
+        args = SimpleNamespace(tool="stryker", test_files=["test/a.js"],
+                               test_runner="tap", module=None,
+                               target_tests=[], package=[])
+        self.assertEqual("npx tap --no-coverage test/a.js",
+                         run_mutation.default_preflight(
+                             args, {"js": {"manager": "npm"}}))
+        args.test_files = []
+        self.assertEqual("npx tap --no-coverage",
+                         run_mutation.default_preflight(
+                             args, {"js": {"manager": "npm"}}))
+
+    def test_node_test_with_loader_flags_named_unsupported(self):
+        for script in ("node --import tsx --test test/",
+                       "node --loader ts-node/esm --test",
+                       "node -r ./setup.js --test tests/",
+                       "node --test"):
+            with tempfile.TemporaryDirectory() as tmp:
+                Path(tmp, "package.json").write_text(json.dumps(
+                    {"scripts": {"test": script}}))
+                found = run_mutation.detect_unsupported_js_runner(tmp)
+                self.assertEqual("node --test", found["runner"], script)
+                self.assertIn("manual mode", found["error"])
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "package.json").write_text(json.dumps(
+                {"scripts": {"test": "node build.js --test"}}))
+            self.assertIsNone(
+                run_mutation.detect_unsupported_js_runner(tmp))
+
+    def test_mismatched_slice_warning(self):
+        mutants = ([{"file": "a.py", "line": i, "status": "NoCoverage",
+                     "mutator": "x", "description": ""} for i in range(95)]
+                   + [{"file": "a.py", "line": 100 + i, "status": st,
+                       "mutator": "x", "description": ""}
+                      for i, st in enumerate(
+                          ["Killed", "Killed", "Killed",
+                           "Survived", "Survived"])])
+        summary = summarise(mutants, scoped_test_files=["test_a.py"])
+        self.assertIn("mismatched slice", summary["slice_warning"])
+        self.assertIn("95/100", summary["slice_warning"])
+        self.assertIn("only 5 were decided", summary["slice_warning"])
+        balanced = summarise(mutants[:10] + mutants[95:])
+        self.assertNotIn("slice_warning", balanced)
+
+    def test_mutmut_config_only_pyproject_not_installable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project"); project.mkdir()
+            (project / "pyproject.toml").write_text(
+                "[tool.pytest.ini_options]\npythonpath = ['.']\n")
+            deps = run_mutation.mutmut_project_deps(project)
+            self.assertEqual("pip", deps["manager"])
+            self.assertFalse(deps["installable"])
+            self.assertIn("config-only", deps["reason"])
+            plan = build_plan(make_args(project, "mutmut"))
+            self.assertFalse(plan["mutmut_project_deps"]["installable"])
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project"); project.mkdir()
+            (project / "pyproject.toml").write_text(
+                "[build-system]\nrequires = ['setuptools']\n"
+                "[project]\nname = 'x'\nversion = '0.1'\n")
+            self.assertTrue(
+                run_mutation.mutmut_project_deps(project)["installable"])
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project"); project.mkdir()
+            (project / "setup.py").write_text("from setuptools import setup\n")
+            self.assertTrue(
+                run_mutation.mutmut_project_deps(project)["installable"])
+
+    def test_mutmut_pythonpath_env_includes_src_layout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            copy_dir = Path(tmp, "copy"); (copy_dir / "src").mkdir(parents=True)
+            env = run_mutation.mutmut_pythonpath_env(copy_dir)
+            entries = env["PYTHONPATH"].split(run_mutation.os.pathsep)
+            self.assertEqual([str(copy_dir), str(copy_dir / "src")],
+                             entries[:2])

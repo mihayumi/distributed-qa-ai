@@ -50,6 +50,12 @@ reuse is not diff scoping.
   it at; if the project needs its own environment, pass `--preflight`
   with that environment's pytest and make sure the same environment
   can import the mutated code, or record the deviation.
+- **Non-installable projects:** a config-only `pyproject.toml` (no
+  `[project]`/`[build-system]`) skips the editable install with the
+  deviation recorded; the scoped preflight runs with the copy on
+  `PYTHONPATH` and decides. If an installable manifest's install
+  fails anyway, the same fallback applies and the run only aborts
+  when that preflight fails.
 - **Statuses:** exit code 0 = survived, 1/3 = killed, 5/33 = no
   tests (reported as NoCoverage), 36/255 = timeout, 34 = skipped,
   37 = caught by type check (detected). "Suspicious" results are
