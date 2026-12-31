@@ -934,3 +934,123 @@ class Eval20261229And30Test(unittest.TestCase):
             entries = env["PYTHONPATH"].split(run_mutation.os.pathsep)
             self.assertEqual([str(copy_dir), str(copy_dir / "src")],
                              entries[:2])
+
+
+class Eval20261231Test(unittest.TestCase):
+    def test_tsx_test_wrapper_named_unsupported(self):
+        for script in ("tsx --test test/",
+                       "npx tsx --test 'src/**/*.test.ts'",
+                       "tsx --tsconfig tsconfig.json --test",
+                       "ts-node --test tests/"):
+            with tempfile.TemporaryDirectory() as tmp:
+                Path(tmp, "package.json").write_text(json.dumps(
+                    {"scripts": {"test": script}}))
+                found = run_mutation.detect_unsupported_js_runner(tmp)
+                self.assertIn("--test (node:test wrapper)",
+                              found["runner"], script)
+                self.assertIn("manual mode", found["error"])
+                self.assertIn("witness via", found["error"])
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "package.json").write_text(json.dumps(
+                {"scripts": {"test": "tsx build.ts --test"}}))
+            self.assertIsNone(
+                run_mutation.detect_unsupported_js_runner(tmp))
+
+    def test_tsx_wrapper_plan_error_single_and_actionable(self):
+        with tempfile.TemporaryDirectory() as tmp, ALL_MANAGERS_PRESENT:
+            project = make_js_project(tmp, {
+                "scripts": {"test": "tsx --test test/"},
+                "devDependencies": {"tsx": "^4.0.0"}},
+                ["package-lock.json"])
+            plan = build_plan(make_args(project, "stryker"))
+            self.assertIn("tsx --test", plan["error"])
+            self.assertNotIn("no supported JS test runner", plan["error"])
+            self.assertIsNone(plan["mutation_command"])
+
+    def test_mutmut_file_in_package_suggests_root_with_siblings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project")
+            (project / "pkg").mkdir(parents=True)
+            (project / "pkg/__init__.py").write_text("")
+            (project / "pkg/constants.py").write_text("LIMIT = 8\n")
+            (project / "pkg/rules.py").write_text(
+                "from pkg.constants import LIMIT\n"
+                "from .constants import LIMIT as L2\n")
+            sug = run_mutation.mutmut_package_root(
+                project, ["pkg/rules.py"])
+            self.assertEqual(1, len(sug))
+            self.assertEqual("pkg", sug[0]["package_root"])
+            self.assertEqual("pkg/rules.py", sug[0]["only_mutate"])
+            self.assertIn("constants", sug[0]["sibling_imports"])
+            # Already the package root: no suggestion.
+            self.assertEqual([], run_mutation.mutmut_package_root(
+                project, ["pkg"]))
+            args = make_args(project, "mutmut",
+                             source_paths=["pkg/rules.py"],
+                             only_mutate=[], test_files=[],
+                             test_selection=None)
+            run_mutation.ensure_mutmut_config(project, args)
+            cfg = (project / "pyproject.toml").read_text()
+            self.assertIn('source_paths = ["pkg"]', cfg)
+            self.assertIn('only_mutate = ["pkg/rules.py"]', cfg)
+
+    def test_mutmut_xdist_addopts_neutralised_for_mutmut_phases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project"); project.mkdir()
+            (project / "pyproject.toml").write_text(
+                "[project]\nname='x'\n"
+                "[tool.pytest.ini_options]\naddopts = '-n auto -q'\n")
+            xdist = run_mutation.mutmut_xdist_addopts(project)
+            self.assertTrue(xdist["detected"])
+            self.assertEqual("auto", xdist["value"])
+            self.assertIn("pytest-xdist",
+                          run_mutation.mutmut_test_plugins(project))
+            args = make_args(project, "mutmut", source_paths=["src"],
+                             only_mutate=[], test_files=[],
+                             test_selection=None)
+            note = run_mutation.ensure_mutmut_config(project, args)
+            cfg = (project / "pyproject.toml").read_text()
+            self.assertIn(
+                'pytest_add_cli_args = ["-n0"]', cfg)
+            self.assertIn("neutralised for mutmut", note)
+            plan = build_plan(make_args(project, "mutmut"))
+            self.assertTrue(plan["mutmut"]["xdist_addopts"]["detected"])
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project"); project.mkdir()
+            (project / "pytest.ini").write_text(
+                "[pytest]\naddopts = -n0 -q\n")
+            self.assertFalse(
+                run_mutation.mutmut_xdist_addopts(project)["detected"])
+
+    def test_preflight_three_states(self):
+        classify = run_mutation.classify_preflight
+        self.assertEqual("timeout_inconclusive", classify(
+            {"timed_out": True, "passed": False, "exit_code": None,
+             "output_tail": "partial mocha output"}))
+        self.assertEqual("no_tests_executed", classify(
+            {"timed_out": False, "passed": False, "exit_code": 1,
+             "output_tail": "No tests found, exiting with code 1\n"
+                            "Tests: 0 total"}))
+        self.assertEqual("no_tests_executed", classify(
+            {"timed_out": False, "passed": True, "exit_code": 0,
+             "output_tail": "0 passing (2ms)"}))
+        self.assertEqual("no_tests_executed", classify(
+            {"timed_out": False, "passed": False, "exit_code": 5,
+             "output_tail": "collected 0 items"}))
+        self.assertEqual("red_suite", classify(
+            {"timed_out": False, "passed": False, "exit_code": 1,
+             "output_tail": "1 failed, 3 passed"}))
+        self.assertEqual("passed", classify(
+            {"timed_out": False, "passed": True, "exit_code": 0,
+             "output_tail": "running 0 tests\ntest result: ok. "
+                            "5 passed"}))
+
+    def test_run_command_timeout_preserves_partial_output(self):
+        run = run_mutation.run_command(
+            f"{sys.executable} -c \"print('progress-line', flush=True);"
+            " import time; time.sleep(5)\"",
+            "/tmp", timeout=1)
+        self.assertTrue(run["timed_out"])
+        self.assertIn("progress-line", run["output_tail"])
+        self.assertEqual("timeout_inconclusive",
+                         run_mutation.classify_preflight(run))

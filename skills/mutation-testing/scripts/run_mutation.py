@@ -154,7 +154,15 @@ def run_command(command, cwd, timeout=None, env=None):
                               env={**os.environ, **env} if env else None)
         code, out = proc.returncode, (proc.stdout or "") + (proc.stderr or "")
     except subprocess.TimeoutExpired as exc:
-        code, out = None, f"timeout after {timeout}s: {exc}"
+        # Preserve partial output: a timed-out preflight is
+        # inconclusive, and its tail is the only progress evidence.
+        partial = ""
+        for chunk in (exc.stdout, exc.stderr):
+            if chunk:
+                partial += (chunk.decode("utf-8", "replace")
+                            if isinstance(chunk, bytes) else chunk)
+        code = None
+        out = (partial + f"\ntimeout after {timeout}s").strip()
     return {
         "command": command,
         "exit_code": code,
@@ -163,6 +171,59 @@ def run_command(command, cwd, timeout=None, env=None):
         "duration_s": round(time.monotonic() - started, 3),
         "output_tail": out[-8000:],
     }
+
+
+ZERO_TEST_PATTERNS = (
+    r"no tests ran", r"collected 0 items", r"no tests found",
+    r"no test files found", r"tests:\s+0 total", r"0 passing",
+    r"no test is available", r"tests run:\s*0\b",
+    r"test files\s+0 passed", r"tests 0\b", r"# tests 0\b",
+)
+POSITIVE_TEST_PATTERNS = (
+    r"(\d+) passed", r"(\d+) passing", r"tests:\s+(\d+) passed",
+    r"tests run:\s*(\d+)", r"(\d+) tests? (?:passed|ok)",
+)
+
+
+def classify_preflight(run):
+    """Three failure states, never collapsed into 'red suite'.
+
+    timeout_inconclusive: the reference run did not finish, so the
+    suite is neither green nor red. no_tests_executed: the harness
+    ran but executed zero tests (missing build step, wrong slice),
+    which proves nothing. red_suite: tests executed and failed.
+    A zero-test run that exits 0 (e.g. mocha '0 passing') is still
+    no_tests_executed: it cannot prove the slice green.
+    """
+    if not run:
+        return None
+    if run.get("timed_out"):
+        return "timeout_inconclusive"
+    tail = (run.get("output_tail") or "").lower()
+    positive = any(int(m.group(1)) > 0
+                   for pat in POSITIVE_TEST_PATTERNS
+                   for m in re.finditer(pat, tail))
+    zero = (run.get("exit_code") == 5
+            or any(re.search(pat, tail) for pat in ZERO_TEST_PATTERNS))
+    if zero and not positive:
+        return "no_tests_executed"
+    return "passed" if run.get("passed") else "red_suite"
+
+
+PREFLIGHT_STATE_NOTES = {
+    "timeout_inconclusive": (
+        "preflight timed out: inconclusive, not a red suite; the "
+        "reference run did not finish, so mutation was not run. "
+        "Narrow the slice (--test-files) or raise --timeout; the "
+        "partial output tail is preserved in result.json"),
+    "no_tests_executed": (
+        "preflight executed 0 tests: not a red suite and not green "
+        "proof; mutation was not run. Check for a missing build "
+        "step or a slice that matches no tests"),
+    "red_suite": (
+        "preflight reference run failed (red suite); mutation on a "
+        "red/flaky suite is meaningless, so the tool was not run"),
+}
 
 
 def _version_tuple(text):
@@ -345,11 +406,65 @@ def script_uses_node_test_runner(script):
     return False
 
 
+NODE_TEST_WRAPPERS = ("tsx", "ts-node")
+WRAPPER_VALUE_FLAGS = {"--tsconfig", "--project", "-P", "--compiler-options",
+                       "-O", "--loader", "--import", "-r", "--require"}
+
+
+def script_uses_node_test_wrapper(script):
+    """Name of a node:test wrapper invocation (`tsx --test`), or None.
+
+    tsx/ts-node run node's built-in test runner, which has no
+    StrykerJS plugin, exactly like `node --test` itself. Only flags
+    immediately after the executable count; a --test after the
+    script file is that script's argument.
+    """
+    for segment in re.split(r"&&|\|\||[;|]", script or ""):
+        try:
+            tokens = shlex.split(segment)
+        except ValueError:
+            tokens = segment.split()
+        i = 0
+        while i < len(tokens) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=",
+                                           tokens[i]):
+            i += 1
+        if i < len(tokens) and Path(tokens[i]).name in (
+                "npx", "bunx", "pnpm", "yarn", "npm"):
+            i += 1
+            if i < len(tokens) and tokens[i] in ("exec", "run", "dlx"):
+                i += 1
+        if i >= len(tokens):
+            continue
+        exe = Path(tokens[i]).name
+        if exe not in NODE_TEST_WRAPPERS:
+            continue
+        j = i + 1
+        while j < len(tokens) and tokens[j].startswith("-"):
+            flag = tokens[j].split("=", 1)[0]
+            if flag == "--test":
+                return f"{exe} --test"
+            j += 2 if flag in WRAPPER_VALUE_FLAGS and "=" not in tokens[j] else 1
+    return None
+
+
 def detect_unsupported_js_runner(project):
     """Runners with no StrykerJS plugin: stop early, suggest manual."""
     script = (read_package_json(project).get("scripts") or {}).get("test") or ""
     # node --test is matched on node flags, not as a substring, so
-    # loader flags before --test still name the runner.
+    # loader flags before --test still name the runner. Wrappers
+    # (tsx --test) are the same runner with no plugin.
+    wrapper = script_uses_node_test_wrapper(script)
+    if wrapper:
+        name = f"{wrapper} (node:test wrapper)"
+        return {"runner": name, "test_script": script,
+                "error": (f"test script uses {name}, which has no "
+                          "StrykerJS runner plugin; installing only "
+                          "the core would fail late. Use manual mode "
+                          "(control + claim + witness; witness via "
+                          f"{wrapper}) or add a supported runner "
+                          "(vitest/jest/mocha/tap) in the project "
+                          "first"),
+                "manual_witness_suggestion": wrapper}
     needles = (((None, "node --test"),)
                if script_uses_node_test_runner(script) else ())
     for needle, name in needles + UNSUPPORTED_JS_RUNNERS:
@@ -521,8 +636,37 @@ def discover_cargo_scope(project):
             "suggested_package": packages[0] if len(packages)==1 else None}
 
 
+def _sibling_imports(path):
+    """Imports of sibling/package modules inside a Python file."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    found = []
+    if re.search(r"(?m)^\s*from\s+\.+", text):
+        found.append("relative import")
+    siblings = {p.stem for p in Path(path).parent.glob("*.py")} - {
+        Path(path).stem, "__init__"}
+    package = Path(path).parent.name
+    for name in sorted(siblings):
+        if re.search(rf"(?m)^\s*(?:from|import)\s+\.*"
+                     rf"(?:{re.escape(package)}\.)?{re.escape(name)}\b",
+                     text):
+            found.append(name)
+    if package and re.search(
+            rf"(?m)^\s*(?:from|import)\s+{re.escape(package)}\b", text):
+        found.append(package)
+    return found
+
+
 def mutmut_package_root(project, source_paths):
-    """Suggest package root + only_mutate when source is inside a package."""
+    """Suggest package root + only_mutate when source is inside a package.
+
+    A single file inside a package counts too: source_paths naming
+    only that file makes mutmut copy it without its package, so
+    sibling imports break in the stats phase even though the
+    package root is the file's own directory.
+    """
     project = Path(project); suggestions=[]
     for raw in source_paths or []:
         path = project / raw
@@ -532,13 +676,22 @@ def mutmut_package_root(project, source_paths):
             if (cur / "__init__.py").is_file(): root = cur
             if cur == project: break
             cur = cur.parent
-        if root is not None and root != start:
-            suggestions.append({
-                "requested": raw,
-                "package_root": str(root.relative_to(project)) or ".",
-                "only_mutate": raw if path.is_file() else raw.rstrip("/") + "/*",
-                "reason": "source is inside a Python package; mutmut copies "
-                          "need the package root in source_paths or imports break"})
+        if root is None:
+            continue
+        if path.is_dir() and root == start:
+            continue  # already the package root
+        siblings = _sibling_imports(path) if path.is_file() else []
+        suggestions.append({
+            "requested": raw,
+            "package_root": str(root.relative_to(project)) or ".",
+            "only_mutate": raw if path.is_file() else raw.rstrip("/") + "/*",
+            "sibling_imports": siblings,
+            "reason": "source is inside a Python package"
+                      + (f" and imports sibling module(s) "
+                         f"{', '.join(siblings)}" if siblings else "")
+                      + "; mutmut copies need the package root in "
+                        "source_paths (scoped with only_mutate) or "
+                        "imports break in the stats phase"})
     return suggestions
 
 
@@ -628,6 +781,39 @@ PYTEST_PLUGIN_BY_OPTION = {"--cov": "pytest-cov", "--mock": "pytest-mock",
                            "--benchmark": "pytest-benchmark",
                            "--timeout": "pytest-timeout",
                            "-p no:cacheprovider": None}
+
+
+def mutmut_xdist_addopts(project):
+    """pytest-xdist parallelism declared in addopts, if active.
+
+    Under xdist the stats phase runs tests in workers and the
+    test-to-mutant mapping can come back empty despite a green
+    suite, so the runner neutralises it for stats (see
+    ensure_mutmut_config) instead of letting it fail silently.
+    """
+    project = Path(project)
+    for name in ("pyproject.toml", "pytest.ini", "setup.cfg", "tox.ini"):
+        path = project / name
+        if not path.is_file():
+            continue
+        for line in path.read_text(encoding="utf-8",
+                                   errors="replace").splitlines():
+            if "addopts" not in line:
+                continue
+            m = (re.search(r"--numprocesses[= ]\s*([^\s\"',\]]+)", line)
+                 or re.search(r"(?<![\w-])-n\s*=?\s*([^\s\"',\]]+)", line))
+            if m and m.group(1) != "0":
+                return {"detected": True, "value": m.group(1),
+                        "source": name,
+                        "warning": (
+                            f"addopts in {name} sets pytest-xdist "
+                            f"-n {m.group(1)}; stats mapping under "
+                            "xdist workers can come back empty, so "
+                            "mutmut's pytest phases run with -n0 "
+                            "(pytest_add_cli_args) in the copy's "
+                            "mutmut config")}
+    return {"detected": False, "value": None, "source": None,
+            "warning": None}
 KNOWN_PYTEST_PLUGINS = ("pytest-cov", "pytest-mock", "pytest-asyncio",
                         "pytest-benchmark", "pytest-timeout",
                         "pytest-xdist", "pytest-django", "pytest-env")
@@ -646,6 +832,9 @@ def mutmut_test_plugins(project):
     for option, plugin in PYTEST_PLUGIN_BY_OPTION.items():
         if plugin and option in blob and plugin not in found:
             found.append(plugin)
+    if mutmut_xdist_addopts(project)["detected"] \
+            and "pytest-xdist" not in found:
+        found.append("pytest-xdist")
     groups = re.search(r"(?ms)^\[dependency-groups\](.*?)(?=^\[|\Z)", blob)
     if groups:
         for plugin in KNOWN_PYTEST_PLUGINS:
@@ -1112,19 +1301,26 @@ def ensure_mutmut_config(copy_dir, args):
     copy_dir = Path(copy_dir)
     pyproject = copy_dir / "pyproject.toml"
     setup_cfg = copy_dir / "setup.cfg"
+    xdist = mutmut_xdist_addopts(copy_dir)
     for path, marker in ((pyproject, "[tool.mutmut]"),
                          (setup_cfg, "[mutmut]")):
         if path.is_file() and marker in path.read_text(
                 encoding="utf-8", errors="replace"):
-            return f"existing mutmut config in {path.name}; copy as-is"
+            note = f"existing mutmut config in {path.name}; copy as-is"
+            if xdist["detected"]:
+                note += ("; warning: " + xdist["warning"]
+                         + " — existing config is not modified, so "
+                           "add that line yourself if stats mapping "
+                           "comes back empty")
+            return note
     source_paths = _csv(getattr(args, "source_paths", None)) or ["src"]
     only_mutate = _csv(getattr(args, "only_mutate", None))
     for sug in mutmut_package_root(copy_dir, source_paths):
-        if sug["package_root"] not in source_paths:
-            source_paths = [sug["package_root"] if p == sug["requested"] else p
-                            for p in source_paths]
+        source_paths = [sug["package_root"] if p == sug["requested"] else p
+                        for p in source_paths]
         if sug["only_mutate"] not in only_mutate:
             only_mutate.append(sug["only_mutate"])
+    source_paths = list(dict.fromkeys(source_paths))
     lines = ["", "[tool.mutmut]",
              "source_paths = [" + ", ".join(
                  json.dumps(p) for p in source_paths) + "]"]
@@ -1139,9 +1335,21 @@ def ensure_mutmut_config(copy_dir, args):
     if selection:
         lines.append("pytest_add_cli_args_test_selection = [" + ", ".join(
             json.dumps(p) for p in selection) + "]")
+    if xdist["detected"]:
+        # -n0 for every mutmut pytest phase (stats, clean and
+        # mutant runs): tests execute in the controller, so the
+        # test-to-mutant mapping is recorded and mutant verdicts
+        # are not lost in workers. Verified on a local demo:
+        # stats-only neutralisation still left mutant runs
+        # suspicious under -n auto.
+        lines.append('pytest_add_cli_args = ["-n0"]')
     with pyproject.open("a", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
-    return "wrote [tool.mutmut] to copy's pyproject.toml"
+    note = "wrote [tool.mutmut] to copy's pyproject.toml"
+    if xdist["detected"]:
+        note += ("; xdist addopts neutralised for mutmut "
+                 "pytest phases (pytest_add_cli_args = [\"-n0\"])")
+    return note
 
 
 def mutmut_tool_install_command(version, venv_dir, test_deps=None):
@@ -1325,9 +1533,11 @@ def manual_run(args, copy_dir, result):
     result["build_cache_isolated"] = sorted(cache_env)
     result["preflight"] = run_command(args.witness, copy_dir, args.timeout,
                                       env=cache_env)
-    if not result["preflight"]["passed"]:
+    result["preflight_state"] = classify_preflight(result["preflight"])
+    if result["preflight_state"] != "passed":
         result["notes"].append(
-            "witness broken on unmutated code (not a red suite verdict): "
+            "witness did not prove green on unmutated code "
+            f"({result['preflight_state']}, not a red suite verdict): "
             "fix the witness/harness first; no mutant verdict recorded")
         return 2
 
@@ -1520,10 +1730,10 @@ def tool_run(args, copy_dir, result):
         if mutmut_venv else default_preflight(args, result))
     result["preflight"] = run_command(preflight_cmd, copy_dir, args.timeout,
                                       env=mutmut_env)
-    if not result["preflight"]["passed"]:
+    result["preflight_state"] = classify_preflight(result["preflight"])
+    if result["preflight_state"] != "passed":
         result["notes"].append(
-            "preflight reference run failed; mutation on a red/flaky "
-            "suite is meaningless, so the tool was not run"
+            PREFLIGHT_STATE_NOTES[result["preflight_state"]]
             + (f". The project dependency install had already failed "
                f"({deps_install_failed} manifest) and the PYTHONPATH "
                "fallback preflight failed too, so the slice does need "
@@ -1763,6 +1973,7 @@ def build_plan(args):
             "test_deps": _csv(getattr(args, "test_deps", None)),
             "package_root_suggestions": mutmut_package_root(
                 args.project, _csv(getattr(args, "source_paths", None))),
+            "xdist_addopts": mutmut_xdist_addopts(args.project),
         } if args.tool == "mutmut" else None),
         "stryker_net": ({
             "project_file": getattr(args, "project_file", None),
@@ -1815,7 +2026,9 @@ def build_plan(args):
         errors.append(pit["error"])
     if pit and pit["junit5"].get("error"):
         errors.append(pit["junit5"]["error"])
-    if runner_detection and runner_detection.get("error") and not getattr(args, "test_runner", None):
+    if runner_detection and runner_detection.get("error") and not getattr(args, "test_runner", None) and not unsupported:
+        # An unsupported runner already names the stop reason and
+        # the manual path; a second generic error only muddies it.
         errors.append(runner_detection["error"])
     elif runner_detection and runner_detection.get("error") and runner_detection.get("detected") is None and "multiple" in runner_detection["error"] and getattr(args, "test_runner", None) not in runner_detection.get("declared", []):
         pass  # explicit --test-runner resolves ambiguity

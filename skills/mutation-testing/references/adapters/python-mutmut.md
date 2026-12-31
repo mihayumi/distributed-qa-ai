@@ -56,6 +56,17 @@ reuse is not diff scoping.
   `PYTHONPATH` and decides. If an installable manifest's install
   fails anyway, the same fallback applies and the run only aborts
   when that preflight fails.
+- **File inside a package:** `--source-paths pkg/rules.py` alone
+  copies the file without its package and sibling imports break in
+  stats. The runner corrects this to the package root in
+  `source_paths` with `only_mutate` naming the file, and reports the
+  sibling imports it found.
+- **pytest-xdist in addopts:** `-n auto` runs stats tests in
+  workers and the test-to-mutant mapping can come back empty
+  despite a green suite. When the runner writes the copy's config
+  it adds `pytest_add_cli_args = ["-n0"]` so every mutmut pytest
+  phase (stats, clean, mutant runs) executes in the controller; an existing project config is never modified,
+  only warned about.
 - **Statuses:** exit code 0 = survived, 1/3 = killed, 5/33 = no
   tests (reported as NoCoverage), 36/255 = timeout, 34 = skipped,
   37 = caught by type check (detected). "Suspicious" results are

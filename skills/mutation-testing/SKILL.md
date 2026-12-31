@@ -4,7 +4,7 @@ license: MIT
 compatibility: Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#), cargo-mutants (Rust).
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.5.12
+  version: 0.5.13
 description: Runs mutation testing scoped to a diff, module, whole project, or baseline audit of an existing suite; triages survivors, flags equivalents, proposes manual/domain mutants and witness tests. Use when whether tests really catch bugs is in doubt, including "meus testes pegam bug?", "meus testes são bons/fortes?", "are my tests actually strong?", "fortalecer testes de uma classe/módulo", "cobertura alta mas bug passa" / high coverage but bugs slip through; or mentions mutation testing, teste mutante, mutação de código, PIT, Stryker, Stryker.NET, mutmut, cargo-mutants, mutation score, PR test-quality review, or improving existing tests before new PRs. Not for coverage-only reports (unless doubting tests catch bugs), load/E2E generation, fixing production bugs, explaining concepts, generic PR review, or dependency updates. Installs nothing into the target repository.
 ---
 
@@ -296,9 +296,21 @@ real gaps.
   in a sandbox is an environment block, not a mutation result. Fall back
   to CI for the tool run and label local tool modes as blocked.
 - `node --test` (including loader flags before it, e.g.
-  `node --import tsx --test`), `bun test` and `deno test` have no
-  StrykerJS runner plugin: the runner stops early and suggests manual
-  mode instead of installing only the core and failing late.
+  `node --import tsx --test`, and wrappers such as `tsx --test`),
+  `bun test` and `deno test` have no StrykerJS runner plugin: the
+  runner stops early and suggests manual mode instead of installing
+  only the core and failing late.
+- Preflight failure has three states, never collapsed: timeout is
+  inconclusive (partial output preserved, neither green nor red),
+  0 tests executed proves nothing (missing build step or wrong
+  slice), and a red suite means tests ran and failed. Report the
+  state by name; only a green preflight with tests executed gates
+  mutation.
+- mutmut: a single file inside a package still needs the package
+  root in `source_paths` (scoped with `only_mutate`) or sibling
+  imports break in stats; pytest-xdist `-n` in `addopts` is
+  neutralised for mutmut's pytest phases (`-n0`) so the
+  test-to-mutant mapping and mutant verdicts are recorded.
 - Preflight is slice-scoped when scope options are given; performance
   or network tests outside the slice are quarantine to report, never a
   reason to mutate on a red slice.

@@ -90,7 +90,10 @@ start above a changed line.
   `--no-coverage`: tap's default 100% coverage gate must not fail a
   scoped preflight whose tests are green.
 - node:test has no Stryker runner: fall back to manual claim mutants,
-  labelled small-n.
+  labelled small-n. This includes wrappers (`tsx --test`,
+  `ts-node --test`) and loader forms (`node --import tsx --test`);
+  the runner names them at discovery and suggests the manual witness
+  instead of failing late with a generic error.
 - Declared runner is not always the used runner: inspect test
   imports/scripts, not only devDependencies.
 - pnpm isolated layout: the runner writes a minimal
