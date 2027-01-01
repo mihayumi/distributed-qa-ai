@@ -97,8 +97,8 @@ rust-urlencoding slice via cargo-mutants: 35 killed / 3 survived /
 
 | Dimension | Evidence | Status |
 |---|---|---|
-| Security | Approval gates, external runner, zero repo diff, anti-gaming rules, scan above | Strong; `shell=True` scope documented |
-| Correctness | Unit test suite, normalisers, diff-score recomputation, demos for PIT/StrykerJS/mutmut/Stryker.NET/cargo-mutants run in CI | Proven for tested adapters |
+| Security | Approval gates, external runner, zero repo diff, anti-gaming rules, env allowlist, hardened XML, scan above | Hardened in v0.5.15; residual `shell=True` risk documented and Tier 1 security scan still fails on it, so not claimed as passed |
+| Correctness | Unit test suite, normalisers, diff-score recomputation, CI demos: mutmut/Stryker.NET/cargo-mutants through the runner, PIT/StrykerJS tool-direct with bundled normalisers | Proven for tested adapters, by the stated method per adapter |
 | Discoverability | Description with WHAT+WHEN+triggers; 28 labelled trigger queries, 92% keyword-proxy accuracy (proxy scored on 24) | Measured by proxy only |
 | Effectiveness | Scoped evals on 7 public repositories; survivor triage method | Runner proven; live with/without-skill comparison pending |
 | Efficiency | Diff-scoped runs, capped survivor lists, pinned tools cached outside the repo | By design; no timing benchmark published |

@@ -1,5 +1,9 @@
 # How this skill was built
 
+First written 2026-12-23; updated 2027-01-01 to match the current
+skill (v0.5.15). Where this page and BENCHMARK.md disagree,
+BENCHMARK.md is the dated evidence record.
+
 ## The problem I kept seeing
 
 AI assistants write tests fast. They also push everything to slow, flaky
@@ -48,19 +52,33 @@ classification and a verified kill loop in one AI-agnostic skill.
 
 ## How it was validated
 
-- Fictional reservation demos for Java (PIT) and TypeScript (StrykerJS), run in
-  CI on every push.
-- Script tests for the report normaliser and diff scorer.
-- Eval scenarios checking that an agent actually follows the skill:
-  diff scoping, survivor triage, equivalent classification, and refusing
-  to install tooling or invent a score. The evals found real gaps — the
-  input format of the scripts was only in their docstrings — and the skill
-  text was fixed before publication.
+- Fictional reservation demos in CI on every push: Python (mutmut),
+  C# (Stryker.NET) and Rust (cargo-mutants) through the external
+  runner; Java/Maven (PIT) and JavaScript/TypeScript (StrykerJS) with
+  the tool run directly and its report normalised by the bundled
+  scripts. Kotlin/Gradle is not driven by the runner: those projects
+  use their own PIT configuration or manual mutants.
+- Unit tests for the runner, normalisers, diff scorer and skill
+  package (82 tests at v0.5.15).
+- Daily eval rounds on public repositories (metadata triage plus deep
+  runs on real slices, temporary copies), feeding regression fixes.
+- NVIDIA SkillEvaluator 1.5.0 on 2027-01-01: quality-check 83.0/100
+  (grade B), Tier 1 complete 10 of 12 checks passed; the security
+  scan still fails on the deliberate `shell=True` scope, and no live
+  with-skill vs without-skill Skill Lift has been measured yet. See
+  `skills/mutation-testing/BENCHMARK.md` for method and limits.
+- Eval scenarios (19 cases, including negatives) checking that an
+  agent follows the skill: diff scoping, survivor triage, equivalent
+  classification, refusing to install tooling or invent a score. The
+  live behavioral comparison is prepared (`tools/behavioral-eval.md`)
+  but not yet run or published.
 
 ## What is next
 
-Field reports from other QA engineers, more language adapters, and new
-skills published one by one, each with examples and CI.
+Field reports from other QA engineers, the live with/without-skill
+comparison, more language adapters only when asked for, and new skills
+published one by one, each with examples and CI. The version on
+`main` (0.5.15) is ahead of the latest tagged release (v0.5.5).
 
 ---
 

@@ -23,7 +23,10 @@ npx skills add mihayumi/distributed-qa-ai
 Without Node.js: clone this repo and copy the `skills/mutation-testing`
 folder into your agent's skills folder, for example `~/.agents/skills/`
 (see Manual install below). Node is not needed to use the skill — a
-Kotlin/Java project runs with Java/Gradle and PIT.
+a Java/Maven project runs with PIT through the runner. Kotlin or
+Gradle projects use the project's own PIT configuration or manual
+mutants: the runner does not drive Gradle, and stops with a
+diagnostic instead of proposing Maven commands.
 
 **Requires Python 3** for the bundled runner scripts (any stack, including
 Java/Kotlin). If Python 3 is missing, the skill asks before installing
@@ -74,6 +77,7 @@ this PR".
 | Claude Code | `.claude/skills/` |
 | Kiro | `.kiro/skills/` |
 | GitHub Copilot | `.github/skills/` |
+| Codex | `.agents/skills/` (user-level: `~/.agents/skills/`) |
 
 The skills are AI-agnostic (open Agent Skills format) and run mutation tools
 externally with a pinned version — nothing is installed into your repository.
@@ -93,11 +97,11 @@ witness test, not as a score to chase.
 
 | Stack | Status |
 |---|---|
-| Java (PIT) | Adapter and demo, run in CI |
-| JavaScript / TypeScript (StrykerJS with Vitest) | Adapter and demo, run in CI |
-| Python (mutmut) | Adapter and demo, run in CI |
-| C# / .NET (Stryker.NET) | Adapter and demo, run in CI |
-| Rust (cargo-mutants) | Adapter and demo, run in CI |
+| Java/Maven (PIT) | Adapter and demo in CI (tool run directly, report normalised by the bundled script) |
+| JavaScript / TypeScript (StrykerJS) | Adapter and demo in CI (tool run directly, report normalised by the bundled script) |
+| Python (mutmut) | Adapter and demo in CI, through the external runner |
+| C# / .NET (Stryker.NET) | Adapter and demo in CI, through the external runner |
+| Rust (cargo-mutants) | Adapter and demo in CI, through the external runner |
 | Other languages | Method applies (manual mutation); no tested adapter yet |
 
 ## Demo
@@ -106,7 +110,7 @@ Fictional reservation examples (no real company data) for mutation testing. For 
 [demo/stryker-payment-example](demo/stryker-payment-example/README.md).
 
 ```bash
-python -m pip install pytest
+python -m pip install pytest==8.3.4
 python demo/manual-mutation/run_mutants.py
 mvn -f demo/pit-payment-example/pom.xml test-compile org.pitest:pitest-maven:mutationCoverage
 ```
@@ -127,6 +131,9 @@ tested, what worked, and where the skill made the agent stumble. See
 
 Early draft of a personal project. It contains no employer code or data; all
 examples are fictional. Skills are published one by one, with examples.
+The version in `skills.json` (0.5.15) is the current `main` version and
+what the install command above fetches; the latest tagged GitHub
+release is v0.5.5 and lags behind `main`.
 
 ## Author
 

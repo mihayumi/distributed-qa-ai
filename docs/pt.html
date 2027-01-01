@@ -58,7 +58,7 @@ footer{margin-top:80px;color:var(--soft);font-size:.95rem}
 <header><strong>distributed-qa-ai</strong><nav><a href="index.html" lang="en">English</a> &nbsp; <a href="https://github.com/mihayumi/distributed-qa-ai">GitHub</a></nav></header>
 <main>
 <h1>Teste mutante com IA: o diferencial não é só rodar a ferramenta, é <em>saber qual mutante importa</em>.</h1>
-<p>Uma skill que muta só o código alterado, ordena os sobreviventes por risco de negócio e propõe o teste que falta, sem poluir seu repositório. Também audita os testes que você já tem.</p>
+<p>Uma skill que por padrão muta só o código alterado, ordena os sobreviventes por risco de negócio e propõe o teste que falta, sem poluir seu repositório. Também audita os testes que você já tem.</p>
 <p><a class="btn primary" href="#instalar">Instalar a skill</a></p>
 <p>Experimente antes: quebre a regra da senha de pelo menos 8 caracteres.</p>
 
@@ -79,13 +79,13 @@ footer{margin-top:80px;color:var(--soft);font-size:.95rem}
 <ol class="steps">
 <li><strong>Mapeia as classes.</strong> Separa o que vale mutar (regra de negócio, cálculo, condição, estado) do que não vale (DTO, getter, código gerado, configuração).</li>
 <li><strong>Prioriza por risco × lacuna de cobertura.</strong> Roda em lotes, com estimativa de custo e sua aprovação antes de cada lote.</li>
-<li><strong>Entrega o plano.</strong> Score por área, principais lacunas e os testes que faltam para cobrir o que já existe — cada teste testemunha com prova: vermelho no mutante, verde no original.</li>
+<li><strong>Entrega o plano.</strong> Score por área, principais lacunas e os testes que faltam para cobrir o que já existe — cada teste que falta proposto como testemunha; ao rodar o kill loop, a testemunha é provada vermelha no mutante e verde no original antes de ser mantida.</li>
 </ol>
 <p><strong>Projeto inteiro:</strong> só quando você pedir pelo nome, com estimativa de custo e aprovação antes. A skill recomenda baseline primeiro.</p>
 </section>
 
 <h2 id="instalar">Instale a skill</h2>
-<p>Com Node.js (só o instalador), rode na pasta do seu projeto. Sem Node.js: clone este repo e copie a pasta <code>skills/mutation-testing</code> para a pasta de skills do seu agente, por exemplo <code>~/.agents/skills/</code>. Node não é necessário para usar a skill — projeto Kotlin/Java roda com Java/Gradle e PIT. <strong>Requer Python 3</strong> para os scripts do runner, em qualquer stack; se faltar, a skill pergunta antes de instalar qualquer coisa e ainda orienta manualmente.</p>
+<p>Com Node.js (só o instalador), rode na pasta do seu projeto. Sem Node.js: clone este repo e copie a pasta <code>skills/mutation-testing</code> para a pasta de skills do seu agente, por exemplo <code>~/.agents/skills/</code>. Node não é necessário para usar a skill — projeto Java/Maven roda com PIT pelo runner. Projeto Kotlin ou Gradle usa a configuração PIT do próprio projeto ou mutantes manuais: o runner não dirige o Gradle. <strong>Requer Python 3</strong> para os scripts do runner, em qualquer stack; se faltar, a skill pergunta antes de instalar qualquer coisa e ainda orienta manualmente.</p>
 <pre><code id="cmd">npx skills add mihayumi/distributed-qa-ai</code></pre>
 <div class="row">
   <button class="primary" id="copy">Copiar comando</button>
@@ -100,7 +100,7 @@ footer{margin-top:80px;color:var(--soft);font-size:.95rem}
 <p>As ferramentas fazem mudanças mecânicas no código. A skill também cria mutantes manuais de regra de negócio — por exemplo, remover uma proteção contra duplicidade numa cópia — e prova o teste testemunha: vermelho no mutante, verde no original.</p>
 
 <h2>Cinco linguagens</h2>
-<p>Cada uma tem adaptador e um exemplo que roda em CI:</p>
+<p>Cada uma tem adaptador e um exemplo que roda em CI. Nota de método: os exemplos de Python, C# e Rust rodam pelo runner externo; os de Java e JavaScript/TypeScript rodam a ferramenta direto no CI e normalizam o relatório com os scripts da skill.</p>
 <div class="row">
   <a class="btn" href="https://github.com/mihayumi/distributed-qa-ai/tree/main/demo/pit-payment-example">Java · PIT</a>
   <a class="btn" href="https://github.com/mihayumi/distributed-qa-ai/tree/main/demo/stryker-payment-example">JavaScript/TypeScript · StrykerJS</a>
@@ -110,7 +110,7 @@ footer{margin-top:80px;color:var(--soft);font-size:.95rem}
 </div>
 
 <h2>Provado, não prometido</h2>
-<p>Os cinco adaptadores rodam em CI. Fiz triagem por metadados em 2.000 repositórios públicos, analisei 100 mais de perto e executei rodadas profundas de mutação em recortes reais — melhorando a skill a partir do que essas execuções mostraram. O repositório publica evals e um benchmark com o método e os limites do que foi medido. Versão atual: 0.5.15.</p>
+<p>Os cinco exemplos de adaptador rodam em CI (veja a nota de método acima sobre quais passam pelo runner). Fiz triagem por metadados em 2.000 repositórios públicos, analisei 100 mais de perto e executei rodadas profundas de mutação em recortes reais — melhorando a skill a partir do que essas execuções mostraram. O repositório publica evals e um benchmark com o método e os limites do que foi medido. Versão atual na main: 0.5.15 (a release marcada mais recente, v0.5.5, está atrás da main; o comando de instalação busca a main).</p>
 <div class="row">
   <a class="btn" href="https://github.com/mihayumi/distributed-qa-ai/actions">Ver o CI</a>
   <a class="btn" href="https://github.com/mihayumi/distributed-qa-ai/blob/main/skills/mutation-testing/BENCHMARK.md">Ler o benchmark</a>
