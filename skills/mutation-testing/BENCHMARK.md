@@ -1,7 +1,7 @@
 # Benchmark — mutation-testing skill
 
 Date: 2027-01-01 (SkillEvaluator checks re-run). Skill version:
-0.5.15. Tool: NVIDIA SkillEvaluator 1.5.0
+0.5.16. Tool: NVIDIA SkillEvaluator 1.5.0
 (`pip install skillevaluator==1.5.0`).
 
 ## NVIDIA SkillEvaluator, 2027-01-01
@@ -13,16 +13,19 @@ skillevaluator quality-check skills/mutation-testing --min-score 80
 skillevaluator tier1 skills/mutation-testing --no-llm
 ```
 
-- Quality-check (static): **83.0/100, grade B** — Correctness 90,
-  Discoverability 75, Reliability 80, Efficiency 85. Before this
-  release (v0.5.14) it read 84.5/B, but that score was inflated: the
-  frontmatter YAML was invalid (a second ':' in the unquoted
-  `compatibility` scalar), so strict harness parsers dropped the
-  skill and the scanner could not read the description it was
-  scoring. With valid YAML the long trigger description is scored
-  (Discoverability 95 -> 75: length and first-person trigger phrases,
-  kept deliberately for routing) while the new scripts table raised
-  Correctness (80 -> 85 -> 90 with `metadata.tags`).
+- Quality-check (static): **98.8/100, grade A** — Correctness 100,
+  Discoverability 95, Reliability 100, Efficiency 100. The only
+  remaining finding is description length (711 chars vs a 200-char
+  scanner maximum), kept deliberately for PT/EN trigger routing (v0.5.15:
+  83.0/B; v0.5.14 read 84.5/B inflated by invalid YAML). Reached by
+  adding Purpose/Prerequisites/Limitations/Troubleshooting, moving
+  adapter and breadth/exhaustive detail to `references/` (SKILL.md
+  under 5,000 estimated tokens), shortening the description while
+  preserving its PT/EN trigger phrases and negatives, and adding
+  error handling to the mutmut normaliser. The labelled trigger
+  queries were re-scored with the same deterministic keyword proxy
+  before and after the description change: unchanged. This is a
+  static authoring score, not evidence the skill helps an agent.
 - Tier 1 complete (`--no-llm`): **10 of 12 checks passed, 1 N/A**
   (v0.5.14: 8 of 12). Schema, semantic version, harness
   compatibility, PII, licence, secrets, unicode, quality, script

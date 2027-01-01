@@ -1,7 +1,7 @@
 # How this skill was built
 
 First written 2026-12-23; updated 2027-01-01 to match the current
-skill (v0.5.15). Where this page and BENCHMARK.md disagree,
+skill (v0.5.16). Where this page and BENCHMARK.md disagree,
 BENCHMARK.md is the dated evidence record.
 
 ## The problem I kept seeing
@@ -78,7 +78,7 @@ classification and a verified kill loop in one AI-agnostic skill.
 Field reports from other QA engineers, the live with/without-skill
 comparison, more language adapters only when asked for, and new skills
 published one by one, each with examples and CI. The version on
-`main` (0.5.15) is ahead of the latest tagged release (v0.5.5).
+`main` (0.5.16) is ahead of the latest tagged release (v0.5.5).
 
 ---
 

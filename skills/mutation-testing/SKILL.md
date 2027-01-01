@@ -4,9 +4,9 @@ license: MIT
 compatibility: "Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#), cargo-mutants (Rust)."
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.5.15
+  version: 0.5.16
   tags: [mutation-testing, test-quality, witness-tests]
-description: Runs mutation testing scoped to a diff, module, whole project, or baseline audit of an existing suite; triages survivors, flags equivalents, proposes manual/domain mutants and witness tests. Use when whether tests really catch bugs is in doubt, including "meus testes pegam bug?", "meus testes são bons/fortes?", "are my tests actually strong?", "fortalecer testes de uma classe/módulo", "cobertura alta mas bug passa" / high coverage but bugs slip through; or mentions mutation testing, teste mutante, mutação de código, PIT, Stryker, Stryker.NET, mutmut, cargo-mutants, mutation score, PR test-quality review, or improving existing tests before new PRs. Not for coverage-only reports (unless doubting tests catch bugs), load/E2E generation, fixing production bugs, explaining concepts, generic PR review, or dependency updates. Installs nothing into the target repository.
+description: Runs mutation testing (teste mutante, mutação de código) on a diff, module, whole project, or baseline audit; triages survivors, flags equivalents, proposes manual/domain mutants and witness tests. Use when tests catching bugs is in doubt, "meus testes pegam bug?", "meus testes são bons/fortes?", "fortalecer testes de uma classe/módulo", "cobertura alta mas bug passa", high coverage but bugs slip through; or mutation score, PIT, Stryker, Stryker.NET, mutmut, cargo-mutants, PR test-quality review, improving existing tests. Not for coverage-only reports, load/E2E generation, fixing production bugs, explaining concepts, generic PR review, or dependency updates. Installs nothing into the target repository.
 ---
 
 # Mutation Testing
@@ -17,6 +17,20 @@ where in the test pyramid each mutant should be witnessed. The pyramid
 decides where AI belongs: propose mutants and witness tests at the cheapest
 level that can prove the fault; expensive levels get few, claim-based mutants
 only. Never mutate through a slow end-to-end suite.
+
+## Purpose
+
+Prove whether tests catch faults, then strengthen the cheapest witness
+that kills each real survivor. Success is accepted witness tests and
+survivor precision, not a headline score.
+
+## Prerequisites
+
+Python 3 for the bundled runner (see Preflight), network access to
+download the pinned tool into a cache outside the target, and a green,
+deterministic test command. No harness-specific `run_script()` API is
+assumed: scripts run directly with `python3`, so the skill stays
+AI-agnostic across agents.
 
 ## Modes
 
@@ -84,43 +98,13 @@ runner, `scripts/run_mutation.py`: it copies the project to a temporary
 directory (the original is never modified), runs a preflight reference
 test run that must pass before mutating, executes the pinned tool in the
 copy, normalises the report, and writes an audit `result.json` outside
-the repository. Its manual mode applies one exact replacement in the
-copy, runs the witness command, restores the file and records the
-verdict. For StrykerJS, pass the discovered scope through the runner
-(`--test-runner`, `--mutate`, `--test-files`, `--ignore-patterns`) instead of
-installing or configuring anything in the target. For PIT, pass
-`--target-classes`/`--target-tests`; when JUnit 5 is detected the runner
-adds the PIT JUnit 5 plugin dependency to the temporary copy's `pom.xml`
-only. For Python, pass `--tool mutmut` with `--source-paths`/
-`--only-mutate`; the pinned mutmut installs into a venv outside the copy
-and config is written to the copy only when the project has none. For
-C#/.NET, pass `--tool stryker-net` with `--project-file`/
-`--test-project`/`--mutate`/`--since`; the pinned dotnet-stryker
-installs as a .NET tool outside the copy. For Rust, pass
-`--tool cargo-mutants` with `--in-diff` (true diff scoping) or
-`--file-glob`/`--package`; the pinned cargo-mutants installs outside
-the copy. The runner discovers the JS package manager from the
-`packageManager` field and lockfiles and stops instead of swapping it
-silently; it autodetects a supported JS test runner
-(vitest/jest/mocha/tap) from dependencies, the test script, or Stryker
-config, stops when ambiguous or absent, and checks its version against
-a known-compatible range before installing anything. PIT stops with a
-diagnostic on Gradle projects without `pom.xml` instead of proposing
-Maven commands. Stryker.NET and cargo-mutants dry-runs suggest scope
-candidates and warn when the whole solution/crate would run. mutmut
-corrects `source_paths` to the package root with `only_mutate` scoping
-and supports `--test-selection` (pytest `-k`). NoCoverage under
-`--test-files` is labelled as no coverage from the selected tests, and
-when NoCoverage dominates the slice (>80% of mutants) the report warns
-the slice is mismatched instead of letting the decided-only score stand
-alone. The tap preflight runs with `--no-coverage` so tap's default
-100% coverage gate cannot fail a green scoped preflight. A config-only
-`pyproject.toml` (no `[project]`/`[build-system]`) is not an
-installable package: mutmut skips the editable install, records the
-deviation, and lets the scoped preflight decide with the copy on
-`PYTHONPATH`; a failed project install falls back the same way and
-only aborts if that preflight fails. This skill must not add
-dependencies, plugins, or config files to the target repository.
+the repository. Load `references/runner-adapters.md` for per-adapter
+flags and behaviour (StrykerJS scope, PIT/JUnit 5, mutmut venv and
+config-only pyproject fallback, Stryker.NET, cargo-mutants, package
+manager and test-runner autodetection, Gradle diagnostic, NoCoverage
+labelling and slice warning, tap `--no-coverage` preflight). This skill
+must not add dependencies, plugins, or config files to the target
+repository.
 
 Bundled scripts (run from the skill folder; never copy them into the target):
 
@@ -224,21 +208,14 @@ level where that witness belongs.
 
 A surviving mutant in critical domain logic is a finding, not a statistic.
 
-### Breadth second pass (within approved scope)
+### Breadth and exhaustive (within approved scope)
 
-After the first claim-based sweep, before reporting, run one breadth pass inside the same approved scope and budget. Widen the mutant sweep before stopping: do not stop at the first top survivors. Explicitly probe, where the code has them: (1) state reuse across executions/instances, (2) ignored options and default values/overrides, (3) side effects after abort/cancel, (4) event/callback payloads, (5) delegate/helper state across calls. Each probe is a mutant with red/green witness proof or a labelled equivalent/dead-code verdict. Keep all gates: estimate cost, approval for expensive widening, no invented score, no repo pollution, witnesses proposed not merged. Report breadth probes separately from claim mutants, with time spent, so amplitude never masquerades as a score.
-
-### Exhaustive mode (optional, only when the user asks to catch everything)
-
-Default stays scoped and fast, especially for a PR diff. When the user asks to run on the whole application, the whole project, or to audit a module, suggest exhaustive mode before starting, state the cost cap (max probes, max time), and get approval first; exhaustive can mean several times the default sweep. When the user explicitly asks for exhaustive coverage ("catch everything", "pega tudo", no gaps left), switch to coverage-guided saturation inside the approved scope:
-
-1. State the cost cap first (max probes, max time) and get approval; exhaustive can mean several times the default sweep.
-2. Map every branch/line in scope. Each one gets at least one mutant probe, or a labelled equivalent/dead-code verdict with evidence. Unprobed branches are listed, never silently skipped.
-3. Run in rounds. After the claim sweep and breadth pass, keep generating probes per class (state reuse, options/defaults, abort/cancel effects, event payloads, delegate/helper state, boundary/formula drift) until saturation: two consecutive rounds produce no new survivor class.
-4. Every survivor gets red/green witness proof or an equivalent verdict. Report per round: probes, new survivors, cumulative coverage of branches, wall time spent, and where the cap stopped the sweep.
-5. Keep all gates: no invented score (a saturated probe set is not a mutation score unless a tool measured it), no repo pollution, witnesses proposed not merged, approval before exceeding the cap.
-
-Exhaustive trades time and tokens for amplitude; say so before starting, and recommend the default scoped mode for a PR diff unless the user accepts that cost.
+After the claim sweep, run one breadth pass inside the same scope and
+budget before reporting; load `references/breadth-exhaustive.md`.
+Exhaustive mode is optional, only when the user asks to catch
+everything ("pega tudo"): state the cost cap, get approval, saturate
+branch by branch, and never call a saturated probe set a mutation
+score unless a tool measured it.
 
 ## Step 5 — Manual and domain mutants
 
@@ -346,6 +323,22 @@ real gaps.
 - Baseline is not "mutate everything": DTOs, getters, generated code
   and config produce survivor noise, not findings. Classify first
   (`references/baseline.md`) and mutate what carries behaviour.
+
+## Limitations
+
+Adapters proven in CI cover PIT (Java/Maven), StrykerJS, mutmut,
+Stryker.NET and cargo-mutants; Kotlin/Gradle and other stacks use the
+method, diagnosis and manual mode, not a driven Gradle run. Scores
+cover only the measured slice. Equivalent mutants and survivor
+precision still need human judgement.
+
+## Troubleshooting
+
+- Preflight timeout: inconclusive, not red; narrow the slice, retry.
+- 0 tests executed: missing build step or wrong slice; fix discovery.
+- Red suite: fix or quarantine before mutating.
+- Unsupported runner named (node --test, bun, deno): use manual mode.
+- ENOSPC in a small work dir: pass `--work-dir` on real disk.
 
 ## Example report (shape only, fictional numbers)
 

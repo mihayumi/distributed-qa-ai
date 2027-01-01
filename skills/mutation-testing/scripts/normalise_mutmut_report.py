@@ -49,4 +49,9 @@ def normalise(mutants_dir):
 
 
 if __name__ == "__main__":
-    print(json.dumps(normalise(sys.argv[1]), indent=2))
+    if len(sys.argv) != 2:
+        sys.exit("usage: normalise_mutmut_report.py mutants-dir")
+    try:
+        print(json.dumps(normalise(sys.argv[1]), indent=2))
+    except (OSError, ValueError, KeyError) as error:
+        sys.exit(f"error: {error}")
