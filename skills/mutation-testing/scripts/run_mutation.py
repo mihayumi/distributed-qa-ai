@@ -618,7 +618,7 @@ def discover_dotnet_scope(project):
         (tests if is_test else apps).append(rel)
     return {"test_projects": tests, "project_files": apps,
             "suggested_test_project": tests[0] if len(tests)==1 else None,
-            "suggested_project_file": Path(apps[0]).name if len(apps)==1 else None}
+            "suggested_project_file": apps[0] if len(apps)==1 else None}
 
 
 def discover_cargo_scope(project):
@@ -1292,6 +1292,54 @@ def find_report(tool, copy_dir):
     return candidates[-1] if candidates else None
 
 
+
+def mutmut_effective_scope(project, args):
+    """Requested vs effective mutmut scope after package-root fixes."""
+    requested_source = _csv(getattr(args, "source_paths", None))
+    requested_only = _csv(getattr(args, "only_mutate", None))
+    source_paths = requested_source or ["src"]
+    only_mutate = list(requested_only)
+    for sug in mutmut_package_root(project, source_paths):
+        source_paths = [sug["package_root"] if p == sug["requested"] else p
+                        for p in source_paths]
+        if sug["only_mutate"] not in only_mutate:
+            only_mutate.append(sug["only_mutate"])
+    return {"requested_source_paths": requested_source,
+            "requested_only_mutate": requested_only,
+            "effective_source_paths": list(dict.fromkeys(source_paths)),
+            "effective_only_mutate": only_mutate}
+
+
+def mutmut_config_record(project, args):
+    """Config actually present in the copy (or predicted for a plan).
+
+    Audit must read what mutmut will execute, not only what was
+    requested: package-root fixes rewrite source_paths/only_mutate
+    in the copy, and an existing project config is respected as-is.
+    """
+    project = Path(project)
+    scope = mutmut_effective_scope(project, args)
+    for path, marker in ((project / "pyproject.toml", "[tool.mutmut]"),
+                         (project / "setup.cfg", "[mutmut]")):
+        if not (path.is_file() and marker in path.read_text(
+                encoding="utf-8", errors="replace")):
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        def _arr(key):
+            m = re.search(rf"(?m)^{key}\s*=\s*\[(.*?)\]", text, re.S)
+            if not m:
+                return None
+            return re.findall(r'"([^"]*)"', m.group(1)) or re.findall(
+                r"'([^']*)'", m.group(1))
+        return {**scope, "config_source": f"existing:{path.name}",
+                "effective_source_paths": _arr("source_paths"),
+                "effective_only_mutate": _arr("only_mutate"),
+                "pytest_add_cli_args": _arr("pytest_add_cli_args")}
+    xdist = mutmut_xdist_addopts(project)
+    return {**scope, "config_source": "written_to_copy",
+            "pytest_add_cli_args": ["-n0"] if xdist["detected"] else None}
+
+
 def ensure_mutmut_config(copy_dir, args):
     """Write mutmut config into the COPY only, when the project has none.
 
@@ -1313,14 +1361,9 @@ def ensure_mutmut_config(copy_dir, args):
                            "add that line yourself if stats mapping "
                            "comes back empty")
             return note
-    source_paths = _csv(getattr(args, "source_paths", None)) or ["src"]
-    only_mutate = _csv(getattr(args, "only_mutate", None))
-    for sug in mutmut_package_root(copy_dir, source_paths):
-        source_paths = [sug["package_root"] if p == sug["requested"] else p
-                        for p in source_paths]
-        if sug["only_mutate"] not in only_mutate:
-            only_mutate.append(sug["only_mutate"])
-    source_paths = list(dict.fromkeys(source_paths))
+    scope = mutmut_effective_scope(copy_dir, args)
+    source_paths = scope["effective_source_paths"]
+    only_mutate = scope["effective_only_mutate"]
     lines = ["", "[tool.mutmut]",
              "source_paths = [" + ", ".join(
                  json.dumps(p) for p in source_paths) + "]"]
@@ -1773,6 +1816,7 @@ def tool_run(args, copy_dir, result):
         if args.tool == "mutmut":
             args.mutmut_exe = str(tool_dir / "bin" / "mutmut")
             result["mutmut_config"] = ensure_mutmut_config(copy_dir, args)
+            result["mutmut_effective_config"] = mutmut_config_record(copy_dir, args)
         elif args.tool == "cargo-mutants":
             args.cargo_mutants_exe = str(tool_dir / "bin" / "cargo-mutants")
         else:
@@ -1790,6 +1834,7 @@ def tool_run(args, copy_dir, result):
                 return 3
     if mutmut_venv is not None:
         result["mutmut_config"] = ensure_mutmut_config(copy_dir, args)
+        result["mutmut_effective_config"] = mutmut_config_record(copy_dir, args)
     if args.tool == "stryker" and (result.get("js") or {}).get("manager") == "pnpm":
         result["pnpm_plugin_config"] = ensure_pnpm_stryker_config(
             copy_dir, getattr(args, "test_runner", None))
@@ -1973,6 +2018,7 @@ def build_plan(args):
             "test_deps": _csv(getattr(args, "test_deps", None)),
             "package_root_suggestions": mutmut_package_root(
                 args.project, _csv(getattr(args, "source_paths", None))),
+            "effective_config": mutmut_config_record(args.project, args),
             "xdist_addopts": mutmut_xdist_addopts(args.project),
         } if args.tool == "mutmut" else None),
         "stryker_net": ({

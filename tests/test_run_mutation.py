@@ -1054,3 +1054,38 @@ class Eval20261231Test(unittest.TestCase):
         self.assertIn("progress-line", run["output_tail"])
         self.assertEqual("timeout_inconclusive",
                          run_mutation.classify_preflight(run))
+
+class P1_20270101(unittest.TestCase):
+    def test_suggested_project_file_full_relative_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project")
+            (project / "app").mkdir(parents=True)
+            (project / "app/app.csproj").write_text("<Project/>")
+            (project / "app_tests").mkdir()
+            (project / "app_tests/app_tests.csproj").write_text(
+                "<Project><ItemGroup><PackageReference "
+                "Include=\"Microsoft.NET.Test.Sdk\"/></ItemGroup></Project>")
+            scope = run_mutation.discover_dotnet_scope(project)
+            self.assertEqual("app/app.csproj", scope["suggested_project_file"])
+            self.assertEqual("app_tests/app_tests.csproj",
+                             scope["suggested_test_project"])
+
+    def test_mutmut_effective_config_recorded_in_plan_and_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project")
+            (project / "pkg").mkdir(parents=True)
+            (project / "pkg/__init__.py").write_text("")
+            (project / "pkg/utils.py").write_text("x = 1\n")
+            (project / "pyproject.toml").write_text("[project]\nname='x'\n")
+            args = make_args(project, "mutmut",
+                             source_paths=["pkg/utils.py"], only_mutate=[],
+                             test_files=[], test_selection=None)
+            plan = build_plan(args)
+            eff = plan["mutmut"]["effective_config"]
+            self.assertEqual(["pkg/utils.py"], eff["requested_source_paths"])
+            self.assertEqual(["pkg"], eff["effective_source_paths"])
+            self.assertEqual(["pkg/utils.py"], eff["effective_only_mutate"])
+            run_mutation.ensure_mutmut_config(project, args)
+            rec = run_mutation.mutmut_config_record(project, args)
+            self.assertEqual(["pkg"], rec["effective_source_paths"])
+            self.assertEqual(["pkg/utils.py"], rec["effective_only_mutate"])
