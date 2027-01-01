@@ -35,9 +35,15 @@ skillevaluator tier1 skills/mutation-testing --no-llm
   run: they need an embeddings/model provider and sandbox that were
   not configured. No Skill Lift number exists yet; the prepared
   protocol is `tools/behavioral-eval.md`.
-- CI gate: the `skill-gate` job parses the frontmatter with a real
-  YAML parser (PyYAML), runs the package tests, and enforces
-  `quality-check --min-score 80` with the pinned tool version.
+- CI gate: a `skill-gate` job (real YAML parse with PyYAML, package
+  tests, `quality-check --min-score 80` with the pinned tool) is
+  prepared in the repository working copy but was not yet accepted
+  into `.github/workflows/ci.yml` when v0.5.15 was pushed: the
+  GitHub App lacks workflow-file permission. Until that job lands,
+  the gate runs locally, not in CI. The strict-YAML and package
+  tests themselves are in `tests/test_skill_package.py` and run in
+  the existing python CI job (frontmatter test skips there without
+  PyYAML).
 
 Earlier deterministic checks (2026-12-25, skill v0.4.0) are kept
 below for history; they are not current-version evidence.
