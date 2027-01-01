@@ -74,6 +74,7 @@ from diff_score import scope as diff_scope, score as diff_score  # noqa: E402
 from normalise_cargo_mutants_report import normalise as normalise_cargo_mutants  # noqa: E402
 from normalise_mutmut_report import normalise as normalise_mutmut  # noqa: E402
 from normalise_pit_report import normalise as normalise_pit  # noqa: E402
+from normalise_pit_report import parse_xml_hardened  # noqa: E402
 
 EXCLUDED_DIRS = {".git", "node_modules", "target", "build", "reports",
                  "__pycache__", ".gradle", ".stryker-tmp",
@@ -146,12 +147,56 @@ def copy_project(project, dest, tool=None):
     return Path(dest)
 
 
-def run_command(command, cwd, timeout=None, env=None):
+# Subprocesses run project test code in the copy; handing them the
+# caller's whole environment would hand them its credentials too.
+# Only toolchain/locale variables pass by default. A variable the user
+# explicitly approves sharing goes through --pass-env NAME (names are
+# recorded in result.json, values never are).
+ENV_ALLOWLIST = {
+    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "TMPDIR",
+    "TEMP", "TMP", "LANG", "TZ", "SYSTEMROOT", "WINDIR", "COMSPEC",
+    "PATHEXT", "APPDATA", "LOCALAPPDATA", "PROGRAMFILES",
+    "PROGRAMFILES(X86)", "JAVA_HOME", "MAVEN_OPTS", "GRADLE_USER_HOME",
+    "CARGO_HOME", "RUSTUP_HOME", "DOTNET_ROOT", "NUGET_PACKAGES",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
+    "NODE_EXTRA_CA_CERTS", "CI",
+}
+ENV_ALLOWLIST_PREFIXES = ("LC_",)
+ENV_ALLOWLIST_SUFFIXES = ("_PROXY", "_proxy")
+PASS_ENV_NAMES = []
+
+
+def command_env(extra=None, pass_env=()):
+    """Allowlisted environment for a subprocess, plus runner-set vars."""
+    names = set(pass_env) | set(PASS_ENV_NAMES)
+    env = {k: v for k, v in os.environ.items()
+           if k in ENV_ALLOWLIST or k in names
+           or k.startswith(ENV_ALLOWLIST_PREFIXES)
+           or k.endswith(ENV_ALLOWLIST_SUFFIXES)}
+    if extra:
+        env.update(extra)
+    return env
+
+
+def run_trusted_shell_command(command, cwd, timeout=None, env=None,
+                              origin="runner-generated"):
+    """Run one shell command in the copy, with its origin recorded.
+
+    shell=True is deliberate and narrow: test/witness commands are
+    shell strings by nature. They may only come from the user
+    (origin="user-supplied") or from the discovered project setup /
+    this runner's own pinned tool commands
+    (origin="discovered-project-setup" / "runner-generated") — never
+    from remote content such as issues, READMEs or tool output. The
+    origin and the environment variable names (never values) land in
+    result.json so the audit trail shows what ran and with what.
+    """
     started = time.monotonic()
+    child_env = command_env(env)
     try:
         proc = subprocess.run(command, shell=True, cwd=cwd, timeout=timeout,
                               capture_output=True, text=True,
-                              env={**os.environ, **env} if env else None)
+                              env=child_env)
         code, out = proc.returncode, (proc.stdout or "") + (proc.stderr or "")
     except subprocess.TimeoutExpired as exc:
         # Preserve partial output: a timed-out preflight is
@@ -165,12 +210,19 @@ def run_command(command, cwd, timeout=None, env=None):
         out = (partial + f"\ntimeout after {timeout}s").strip()
     return {
         "command": command,
+        "command_origin": origin,
+        "trusted_shell_command": True,
+        "env_keys": sorted(child_env),
         "exit_code": code,
         "timed_out": code is None,
         "passed": code == 0,
         "duration_s": round(time.monotonic() - started, 3),
         "output_tail": out[-8000:],
     }
+
+
+# Backwards-compatible alias; new call sites name the origin.
+run_command = run_trusted_shell_command
 
 
 ZERO_TEST_PATTERNS = (
@@ -1079,7 +1131,7 @@ def ensure_pit_junit5_plugin(copy_dir, pit_version, plugin_version):
             "JUnit 5 PIT plugin injection needs a Maven pom.xml in the "
             "copy; for Gradle use the project's own PIT configuration "
             "or pass --no-junit5")
-    tree = ElementTree.parse(pom)
+    tree = ElementTree.ElementTree(parse_xml_hardened(pom))
     root = tree.getroot()
     ns = ""
     if root.tag.startswith("{"):
@@ -1550,7 +1602,10 @@ def manual_run(args, copy_dir, result):
                 "--install-command for other stacks")
             return 3
     if install_cmd:
-        result["install"] = run_command(install_cmd, copy_dir, args.timeout)
+        result["install"] = run_trusted_shell_command(
+            install_cmd, copy_dir, args.timeout,
+            origin="user-supplied" if getattr(args, "install_command", None)
+            else "discovered-project-setup")
         result["install_command"] = install_cmd
         if not result["install"]["passed"]:
             result["notes"].append(
@@ -1574,8 +1629,9 @@ def manual_run(args, copy_dir, result):
                  "GOCACHE": str(Path(copy_dir).parent / "go-cache"),
                  "PYTHONDONTWRITEBYTECODE": "1"}
     result["build_cache_isolated"] = sorted(cache_env)
-    result["preflight"] = run_command(args.witness, copy_dir, args.timeout,
-                                      env=cache_env)
+    result["preflight"] = run_trusted_shell_command(
+        args.witness, copy_dir, args.timeout, env=cache_env,
+        origin="user-supplied")
     result["preflight_state"] = classify_preflight(result["preflight"])
     if result["preflight_state"] != "passed":
         result["notes"].append(
@@ -1590,7 +1646,9 @@ def manual_run(args, copy_dir, result):
                           encoding="utf-8")
         runs = 2 if args.rerun else 1
         for _ in range(runs):
-            run = run_command(args.witness, copy_dir, args.timeout, env=cache_env)
+            run = run_trusted_shell_command(args.witness, copy_dir,
+                                            args.timeout, env=cache_env,
+                                            origin="user-supplied")
             result.setdefault("witness_runs", []).append(run)
             verdicts.append("Survived" if run["passed"] else "Killed")
     finally:
@@ -1709,7 +1767,7 @@ def tool_run(args, copy_dir, result):
             result["notes"].append(junit5["error"])
             return 3
     if args.tool == "stryker" and not getattr(args, "skip_install", False):
-        result["install"] = run_command(
+        result["install"] = run_trusted_shell_command(
             install_command(copy_dir,
                             getattr(args, "ignore_scripts", False),
                             result.get("js")),
@@ -1739,7 +1797,7 @@ def tool_run(args, copy_dir, result):
     if (args.tool == "mutmut" and not args.preflight
             and not getattr(args, "skip_tool_install", False)):
         mutmut_venv = Path(copy_dir).parent / "tool"
-        result["tool_install"] = run_command(
+        result["tool_install"] = run_trusted_shell_command(
             mutmut_tool_install_command(result["version"], mutmut_venv, getattr(args, "test_deps", None)),
             copy_dir, args.timeout)
         if not result["tool_install"]["passed"]:
@@ -1751,7 +1809,7 @@ def tool_run(args, copy_dir, result):
         deps = mutmut_project_deps(args.project)
         if deps and deps.get("installable", True):
             result["project_deps"] = deps
-            result["deps_install"] = run_command(
+            result["deps_install"] = run_trusted_shell_command(
                 mutmut_deps_install_command(mutmut_venv, copy_dir,
                                             deps["manager"]),
                 copy_dir, args.timeout)
@@ -1771,8 +1829,10 @@ def tool_run(args, copy_dir, result):
         mutmut_preflight_command(mutmut_venv, getattr(args, "test_files", None),
                                  getattr(args, "test_selection", None))
         if mutmut_venv else default_preflight(args, result))
-    result["preflight"] = run_command(preflight_cmd, copy_dir, args.timeout,
-                                      env=mutmut_env)
+    result["preflight"] = run_trusted_shell_command(
+        preflight_cmd, copy_dir, args.timeout, env=mutmut_env,
+        origin="user-supplied" if args.preflight
+        else "discovered-project-setup")
     result["preflight_state"] = classify_preflight(result["preflight"])
     if result["preflight_state"] != "passed":
         result["notes"].append(
@@ -1787,7 +1847,7 @@ def tool_run(args, copy_dir, result):
     # Install the mutation tool only after the green reference run, so
     # adding tool packages cannot change the suite being proven green.
     if args.tool == "stryker" and not getattr(args, "skip_tool_install", False):
-        result["tool_install"] = run_command(
+        result["tool_install"] = run_trusted_shell_command(
             stryker_tool_install_command(
                 result["version"], getattr(args, "test_runner", None),
                 (result.get("js") or {}).get("manager") or "npm"),
@@ -1807,7 +1867,7 @@ def tool_run(args, copy_dir, result):
                    if args.tool == "cargo-mutants" else
                    stryker_net_tool_install_command(
                        result["version"], tool_dir))
-        result["tool_install"] = run_command(install, copy_dir, args.timeout)
+        result["tool_install"] = run_trusted_shell_command(install, copy_dir, args.timeout)
         if not result["tool_install"]["passed"]:
             result["notes"].append(
                 "mutation tool install failed outside the copy; "
@@ -1839,7 +1899,7 @@ def tool_run(args, copy_dir, result):
         result["pnpm_plugin_config"] = ensure_pnpm_stryker_config(
             copy_dir, getattr(args, "test_runner", None))
     command = mutation_command(args.tool, result["version"], copy_dir, args)
-    result["mutation"] = run_command(command, copy_dir, args.timeout,
+    result["mutation"] = run_trusted_shell_command(command, copy_dir, args.timeout,
                                      env=mutmut_env)
     report = find_report(args.tool, copy_dir)
     # cargo-mutants exit 2 = survivors found, complete report (not failure).
@@ -1913,7 +1973,7 @@ def tool_run(args, copy_dir, result):
         return 3
 
     if args.rerun:
-        rerun = run_command(command, copy_dir, args.timeout, env=mutmut_env)
+        rerun = run_trusted_shell_command(command, copy_dir, args.timeout, env=mutmut_env)
         result["rerun"] = rerun
         report2 = find_report(args.tool, copy_dir)
         if report2 is not None:
@@ -2131,6 +2191,12 @@ def main(argv=None):
     parser.add_argument("--preflight", help="reference test command override")
     parser.add_argument("--changed-ranges", help="changed_ranges.json path")
     parser.add_argument("--timeout", type=int, help="per-command timeout, seconds")
+    parser.add_argument("--pass-env", action="append", default=[],
+                        metavar="NAME",
+                        help="environment variable name to pass to "
+                             "subprocesses beyond the allowlist; only "
+                             "for variables the user explicitly "
+                             "approves sharing with project test code")
     parser.add_argument("--test-deps",
                         help="mutmut: extra test dependencies (comma list) "
                              "installed into the tool venv, e.g. hypothesis")
@@ -2221,6 +2287,7 @@ def main(argv=None):
                         help="manual: explicit dependency install command, "
                              "run once in the copy before the witness")
     args = parser.parse_args(argv)
+    PASS_ENV_NAMES[:] = list(args.pass_env or [])
 
     stryker_only = (args.test_runner or
                     args.ignore_patterns or args.reporters or
@@ -2257,6 +2324,7 @@ def main(argv=None):
         parser.error(f"project not found: {args.project}")
 
     plan = build_plan(args)
+    plan["pass_env"] = sorted(PASS_ENV_NAMES)
     plan.setdefault("estimate", {
         "mutants": None, "runtime": None,
         "note": "cannot estimate before preflight: mutant count and "

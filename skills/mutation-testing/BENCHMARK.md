@@ -1,8 +1,46 @@
 # Benchmark — mutation-testing skill
 
-Date: 2026-12-25 (checks run). Version at time of checks: 0.4.0. Current
-skill version: 0.5.14. Metadata aligned on 2026-12-31 — version and counts
-corrected to match the repository; no check was re-run.
+Date: 2027-01-01 (SkillEvaluator checks re-run). Skill version:
+0.5.15. Tool: NVIDIA SkillEvaluator 1.5.0
+(`pip install skillevaluator==1.5.0`).
+
+## NVIDIA SkillEvaluator, 2027-01-01
+
+Commands:
+
+```bash
+skillevaluator quality-check skills/mutation-testing --min-score 80
+skillevaluator tier1 skills/mutation-testing --no-llm
+```
+
+- Quality-check (static): **83.0/100, grade B** — Correctness 90,
+  Discoverability 75, Reliability 80, Efficiency 85. Before this
+  release (v0.5.14) it read 84.5/B, but that score was inflated: the
+  frontmatter YAML was invalid (a second ':' in the unquoted
+  `compatibility` scalar), so strict harness parsers dropped the
+  skill and the scanner could not read the description it was
+  scoring. With valid YAML the long trigger description is scored
+  (Discoverability 95 -> 75: length and first-person trigger phrases,
+  kept deliberately for routing) while the new scripts table raised
+  Correctness (80 -> 85 -> 90 with `metadata.tags`).
+- Tier 1 complete (`--no-llm`): **10 of 12 checks passed, 1 N/A**
+  (v0.5.14: 8 of 12). Schema, semantic version, harness
+  compatibility, PII, licence, secrets, unicode, quality, script
+  lint and code hygiene pass. Still failing: Security Scan and Code
+  Risk Analysis, on the runner's deliberate `shell=True` for
+  user/project test commands and Bandit's XML warning (the parser
+  rejects DOCTYPE/entities before parsing; Bandit cannot see that).
+  Publication eligibility is therefore still not claimed.
+- Tier 2 (dedup) and Tier 3 (live with/without Skill Lift) were not
+  run: they need an embeddings/model provider and sandbox that were
+  not configured. No Skill Lift number exists yet; the prepared
+  protocol is `tools/behavioral-eval.md`.
+- CI gate: the `skill-gate` job parses the frontmatter with a real
+  YAML parser (PyYAML), runs the package tests, and enforces
+  `quality-check --min-score 80` with the pinned tool version.
+
+Earlier deterministic checks (2026-12-25, skill v0.4.0) are kept
+below for history; they are not current-version evidence.
 
 ## Method (honest scope)
 
@@ -16,13 +54,22 @@ been run or published yet. No number below comes from it.
 Deterministic checks run on 2026-12-25:
 
 - Unit tests: `python -m unittest discover tests` passes in CI.
-- Frontmatter valid (name, description, license, compatibility,
-  metadata); `skills.json` description and version in sync.
+- Frontmatter fields present (name, description, license,
+  compatibility, metadata). Note: this check was lenient and missed
+  the invalid-YAML bug fixed in v0.5.15; the strict parse is now a
+  CI gate.
 - Security scan of skill files and bundled scripts: no PII, secrets,
-  suspicious unicode (format/private-use characters) found. One known
-  pattern: the runner executes user-supplied witness/test commands with
-  `shell=True` inside a temporary copy — commands come from the user
-  or the discovered project setup, never from remote content.
+  suspicious unicode (format/private-use characters) found.
+- Known pattern, hardened in v0.5.15: the runner executes
+  witness/test commands with `shell=True` inside a temporary copy,
+  only from the user or the discovered project setup, never from
+  remote content; each command's origin is recorded in
+  `result.json`. The subprocess environment is an allowlist
+  (toolchain/locale variables; `--pass-env NAME` only for variables
+  the user explicitly approves sharing), XML from the target project
+  is parsed only after rejecting DOCTYPE/entities, and the
+  API-key trigger tool lives in `tools/`, outside the installed
+  skill package.
 - Trigger queries: 28 labelled queries in `evals/trigger-queries.json`.
   A deterministic keyword proxy over the description triggers scored
   TP=11, FP=0, FN=2, TN=11 (92% accuracy) on the 24-query set it was
@@ -53,6 +100,8 @@ rust-urlencoding slice via cargo-mutants: 35 killed / 3 survived /
 ## Known gaps
 
 - Live with-skill vs without-skill behavioral run: pending.
-- Trigger rate is still reported by the keyword proxy only. A live-model harness now exists (`evals/measure_trigger.py`, run manually via the `trigger-eval` workflow with `ANTHROPIC_API_KEY`); no run has been published yet.
+  Protocol and dataset prepared in `tools/behavioral-eval.md`;
+  no provider run has been executed or published.
+- Trigger rate is still reported by the keyword proxy only. A live-model harness now exists (`tools/measure_trigger.py`, outside the installed package, run manually via the `trigger-eval` workflow with `ANTHROPIC_API_KEY`); no run has been published yet.
 - Adapters beyond PIT, StrykerJS, mutmut, Stryker.NET and cargo-mutants: method only, untested.
 - Unit test count is not restated here because it drifted between this file and CI; take it from the CI log.

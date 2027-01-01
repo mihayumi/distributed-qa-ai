@@ -34,8 +34,25 @@ def text(elem, tag):
     return child.text.strip() if child is not None and child.text else ""
 
 
+def parse_xml_hardened(path):
+    """Parse XML from the target project without DTD/entity expansion.
+
+    Reports and pom.xml come from the repository under test, so they
+    are untrusted input: a DOCTYPE (internal subset, external entity)
+    is rejected outright instead of being handed to the parser.
+    """
+    with open(path, "rb") as fh:
+        data = fh.read()
+    lowered = data.lower()
+    if b"<!doctype" in lowered or b"<!entity" in lowered:
+        raise ValueError(
+            f"refusing XML with DOCTYPE/entities: {path} "
+            "(untrusted project file; DTDs are not needed here)")
+    return ET.fromstring(data)
+
+
 def normalise(path):
-    root = ET.parse(path).getroot()
+    root = parse_xml_hardened(path)
     mutants = []
     for m in root.iter("mutation"):
         raw_status = m.get("status", "")
