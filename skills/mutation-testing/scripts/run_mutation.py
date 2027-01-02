@@ -333,6 +333,165 @@ def read_package_json(project):
     return data if isinstance(data, dict) else {}
 
 
+def _node_range_satisfied(required, current):
+    """Evaluate common npm engines.node ranges; None if unparseable."""
+    if not isinstance(required, str) or not required.strip():
+        return None
+    cur = _version_tuple(current)
+    if cur is None:
+        return None
+
+    def parse_partial(text):
+        text = text.strip().lstrip("v")
+        if text in ("*", "x", "X", ""):
+            return [], True
+        parts = text.split(".")
+        if len(parts) > 3:
+            return None, False
+        nums = []
+        wildcard = False
+        for part in parts:
+            if part in ("x", "X", "*"):
+                wildcard = True
+                break
+            if not part.isdigit():
+                return None, False
+            nums.append(int(part))
+        return nums, wildcard or len(nums) < 3
+
+    def floor(nums):
+        return tuple((nums + [0, 0, 0])[:3])
+
+    def ceil_partial(nums):
+        if not nums:
+            return None
+        out = floor(nums)
+        idx = len(nums) - 1
+        out = list(out)
+        out[idx] += 1
+        for i in range(idx + 1, 3):
+            out[i] = 0
+        return tuple(out)
+
+    def token_ok(token):
+        token = token.strip()
+        if token in ("*", "x", "X", ""):
+            return True
+        match = re.fullmatch(r"(>=|<=|>|<|=|\^|~)?\s*(.+)", token)
+        if not match:
+            return None
+        op, raw = match.groups()
+        nums, partial = parse_partial(raw)
+        if nums is None:
+            return None
+        if not nums:
+            return True
+        lo = floor(nums)
+        if op in (None, "="):
+            if partial:
+                hi = ceil_partial(nums)
+                return lo <= cur < hi
+            return cur == lo
+        if op == ">=":
+            return cur >= lo
+        if op == ">":
+            return cur >= ceil_partial(nums) if partial else cur > lo
+        if op == "<":
+            return cur < lo
+        if op == "<=":
+            return cur < ceil_partial(nums) if partial else cur <= lo
+        if op == "^":
+            if nums[0] > 0:
+                hi = (nums[0] + 1, 0, 0)
+            elif len(nums) > 1 and nums[1] > 0:
+                hi = (0, nums[1] + 1, 0)
+            elif len(nums) > 2:
+                hi = (0, 0, nums[2] + 1)
+            else:
+                hi = ceil_partial(nums)
+            return lo <= cur < hi
+        if op == "~":
+            hi = ((nums[0], nums[1] + 1, 0) if len(nums) > 1
+                  else (nums[0] + 1, 0, 0))
+            return lo <= cur < hi
+        return None
+
+    saw_unknown = False
+    for alternative in required.split("||"):
+        alternative = alternative.strip()
+        if not alternative:
+            continue
+        hyphen = re.fullmatch(r"(.+?)\s+-\s+(.+)", alternative)
+        if hyphen:
+            lo_nums, _ = parse_partial(hyphen.group(1))
+            hi_nums, hi_partial = parse_partial(hyphen.group(2))
+            if lo_nums is None or hi_nums is None:
+                saw_unknown = True
+                continue
+            hi = ceil_partial(hi_nums) if hi_partial else None
+            ok = cur >= floor(lo_nums) and (
+                cur < hi if hi else cur <= floor(hi_nums))
+            if ok:
+                return True
+            continue
+        results = [token_ok(tok) for tok in alternative.split()]
+        if any(r is None for r in results):
+            saw_unknown = True
+            continue
+        if all(results):
+            return True
+    return None if saw_unknown else False
+
+
+def current_node_version():
+    exe = shutil.which("node")
+    if not exe:
+        return None
+    try:
+        run = subprocess.run([exe, "--version"], capture_output=True,
+                             text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    version = _version_tuple(run.stdout)
+    return ".".join(str(p) for p in version) if version else None
+
+
+def node_engines_check(project, current=None):
+    """Check package.json engines.node before any JS install."""
+    engines = read_package_json(project).get("engines")
+    required = engines.get("node") if isinstance(engines, dict) else None
+    if not required:
+        return None
+    current = current or current_node_version()
+    if current is None:
+        return {"required": required, "current": None,
+                "status": "unknown",
+                "detail": (f"package.json engines.node requires "
+                           f"{required!r}, but the current Node version "
+                           "could not be read; install may fail with "
+                           "EBADENGINE")}
+    satisfied = _node_range_satisfied(required, current)
+    if satisfied is None:
+        return {"required": required, "current": current,
+                "status": "unknown",
+                "detail": (f"package.json engines.node requires "
+                           f"{required!r} and current Node is "
+                           f"v{current}; the range could not be parsed, "
+                           "so compatibility is unknown")}
+    if satisfied:
+        return {"required": required, "current": current,
+                "status": "compatible",
+                "detail": (f"package.json engines.node {required!r} "
+                           f"matches current Node v{current}")}
+    return {"required": required, "current": current,
+            "status": "incompatible",
+            "detail": (f"package.json engines.node requires "
+                       f"{required!r}, but current Node is v{current}; "
+                       "stopping before install instead of failing "
+                       "with EBADENGINE. Use a Node version matching "
+                       "engines.node, then re-run")}
+
+
 def discover_js(project, override=None):
     """Discover the JS package manager; never swap it silently.
 
@@ -1533,13 +1692,17 @@ MESSAGE_STRING_HINTS = ("raise ", "warn", "Error(", "Exception(",
 def summarise(mutants, changed_ranges=None, scoped_test_files=None):
     counts = Counter(m["status"] for m in mutants)
     summary = {"total": len(mutants), "counts": dict(counts), "diff": None}
+    decided = counts.get("Killed", 0) + counts.get("Survived", 0)
     if counts.get("Timeout"):
         summary["timeout_label"] = (
             f"{counts['Timeout']} mutant(s) timed out: inconclusive, "
             "not proven killed; any score including them is incomplete")
         summary["incomplete"] = True
+        # Mass timeouts (or nothing decided) are inconclusive as a run:
+        # automation must not read exit 0 as proof.
+        if decided == 0 or counts["Timeout"] >= max(1, len(mutants) // 4):
+            summary["timeout_run_failed"] = True
     errors = counts.get("RuntimeError", 0) + counts.get("CompileError", 0)
-    decided = counts.get("Killed", 0) + counts.get("Survived", 0)
     if errors:
         summary["error_label"] = (
             f"{errors} mutant(s) ended in RuntimeError/CompileError: "
@@ -1743,6 +1906,14 @@ def tool_run(args, copy_dir, result):
         if discovery.get("error") and not getattr(
                 args, "skip_install", False):
             result["notes"].append(discovery["error"])
+            return 3
+        engines = result.get("node_engines") or node_engines_check(
+            args.project)
+        result["node_engines"] = engines
+        if engines and engines["status"] == "incompatible":
+            result["notes"].append(
+                engines["detail"]
+                + "; nothing was installed or mutated")
             return 3
         compat = result.get("test_runner_compat")
         if compat and compat["status"] != "compatible":
@@ -1959,6 +2130,13 @@ def tool_run(args, copy_dir, result):
             "RuntimeError/CompileError in mass (or no decided mutants): "
             "treating as incomplete failed run, not a clean success")
         return 3
+    if result.get("timeout_run_failed"):
+        result["notes"].append(
+            "Timeout in mass (or no decided mutants): treating as "
+            "incomplete inconclusive run, not a clean success; "
+            "narrow the scope or raise the per-mutant timeout, "
+            "then re-run")
+        return 3
     if not result["mutation"]["passed"] and not findings_exit:
         # Report exists but the command failed/timed out: counts are
         # partial evidence, never a clean success exit.
@@ -2003,6 +2181,8 @@ def build_plan(args):
     compat = (test_runner_compat(args.project,
                                  getattr(args, "test_runner", None))
               if args.tool == "stryker" else None)
+    engines = (node_engines_check(args.project)
+               if args.tool == "stryker" else None)
     pit = pit_plan(args, version) if args.tool == "pit" else None
     unsupported = (detect_unsupported_js_runner(args.project)
                    if args.tool == "stryker"
@@ -2065,6 +2245,7 @@ def build_plan(args):
         "mutmut_project_deps": (mutmut_project_deps(args.project)
                                 if args.tool == "mutmut" else None),
         "test_runner_compat": compat,
+        "node_engines": engines,
         "allow_incompatible_test_runner": bool(
             getattr(args, "allow_incompatible_test_runner", False)),
         "pit": pit,
@@ -2128,6 +2309,8 @@ def build_plan(args):
             args, "allow_incompatible_test_runner", False):
         errors.append(compat.get("detail")
                       or "test-runner compatibility unknown")
+    if engines and engines["status"] == "incompatible":
+        errors.append(engines["detail"])
     if pit and pit.get("error"):
         errors.append(pit["error"])
     if pit and pit["junit5"].get("error"):
@@ -2347,6 +2530,7 @@ def main(argv=None):
         "tool_install": None,
         "js": plan.get("js"),
         "test_runner_compat": plan.get("test_runner_compat"),
+        "node_engines": plan.get("node_engines"),
         "allow_incompatible_test_runner": plan.get(
             "allow_incompatible_test_runner"),
         "pit": plan.get("pit"),

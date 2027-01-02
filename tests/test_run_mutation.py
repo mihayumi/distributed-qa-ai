@@ -1089,3 +1089,55 @@ class P1_20270101(unittest.TestCase):
             rec = run_mutation.mutmut_config_record(project, args)
             self.assertEqual(["pkg"], rec["effective_source_paths"])
             self.assertEqual(["pkg/utils.py"], rec["effective_only_mutate"])
+
+
+class Eval20270102Test(unittest.TestCase):
+    def test_mass_timeout_is_incomplete_failed(self):
+        mutants = ([{"file": "a.ts", "line": i, "status": "Timeout",
+                     "mutator": "x", "description": ""} for i in range(28)]
+                   + [{"file": "a.ts", "line": 90, "status": "Killed",
+                       "mutator": "x", "description": ""}]
+                   + [{"file": "a.ts", "line": 100 + i,
+                       "status": "NoCoverage", "mutator": "x",
+                       "description": ""} for i in range(26)])
+        summary = summarise(mutants)
+        self.assertTrue(summary["incomplete"])
+        self.assertTrue(summary["timeout_run_failed"])
+
+    def test_few_timeouts_stay_incomplete_not_failed(self):
+        mutants = ([{"file": "a.ts", "line": i, "status": "Killed",
+                     "mutator": "x", "description": ""} for i in range(20)]
+                   + [{"file": "a.ts", "line": 99, "status": "Timeout",
+                       "mutator": "x", "description": ""}])
+        summary = summarise(mutants)
+        self.assertTrue(summary["incomplete"])
+        self.assertNotIn("timeout_run_failed", summary)
+
+    def test_node_engines_incompatible_stops_plan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = make_js_project(tmp, {
+                "engines": {"node": "16.x"},
+                "scripts": {"test": "jest"},
+                "devDependencies": {"jest": "^29.0.0"}})
+            with mock.patch.object(run_mutation, "current_node_version",
+                                   return_value="24.0.0"):
+                plan = build_plan(make_args(project, "stryker"))
+            self.assertEqual("incompatible",
+                             plan["node_engines"]["status"])
+            self.assertIn("16.x", plan["error"])
+            self.assertIn("v24.0.0", plan["error"])
+            self.assertIn("EBADENGINE", plan["error"])
+            self.assertIsNone(plan["install_command"])
+            self.assertIsNone(plan["mutation_command"])
+
+    def test_node_engines_ranges(self):
+        cases = [(">=18", "24.0.0", True), ("^20.0.0", "24.0.0", False),
+                 ("18 || 20", "20.1.0", True),
+                 ("16.x", "16.20.0", True),
+                 ("~18.2.0", "18.3.0", False),
+                 ("14 - 18", "18.9.0", True)]
+        for required, current, expected in cases:
+            self.assertEqual(
+                expected,
+                run_mutation._node_range_satisfied(required, current),
+                (required, current))

@@ -131,7 +131,7 @@ tested, what worked, and where the skill made the agent stumble. See
 
 Early draft of a personal project. It contains no employer code or data; all
 examples are fictional. Skills are published one by one, with examples.
-The version in `skills.json` (0.5.16) is the current `main` version and
+The version in `skills.json` (0.5.17) is the current `main` version and
 what the install command above fetches; the latest tagged GitHub
 release is v0.5.5 and lags behind `main`.
 

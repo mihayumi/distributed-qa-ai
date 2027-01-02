@@ -4,7 +4,7 @@ license: MIT
 compatibility: "Requires Python 3 for the bundled runner and network access to download the pinned mutation tool into a cache outside the target repository. Adapters: PIT (Java/JVM), StrykerJS (JavaScript/TypeScript), mutmut (Python), Stryker.NET (C#), cargo-mutants (Rust)."
 metadata:
   author: Michelee Ayumi Murai
-  version: 0.5.16
+  version: 0.5.17
   tags: [mutation-testing, test-quality, witness-tests]
 description: Runs mutation testing (teste mutante, mutação de código) on a diff, module, whole project, or baseline audit; triages survivors, flags equivalents, proposes manual/domain mutants and witness tests. Use when tests catching bugs is in doubt, "meus testes pegam bug?", "meus testes são bons/fortes?", "fortalecer testes de uma classe/módulo", "cobertura alta mas bug passa", high coverage but bugs slip through; or mutation score, PIT, Stryker, Stryker.NET, mutmut, cargo-mutants, PR test-quality review, improving existing tests. Not for coverage-only reports, load/E2E generation, fixing production bugs, explaining concepts, generic PR review, or dependency updates. Installs nothing into the target repository.
 ---
@@ -338,6 +338,8 @@ precision still need human judgement.
 - 0 tests executed: missing build step or wrong slice; fix discovery.
 - Red suite: fix or quarantine before mutating.
 - Unsupported runner named (node --test, bun, deno): use manual mode.
+- Mass mutant Timeout: incomplete inconclusive run, non-zero exit.
+- `engines.node` mismatch: stop before install; switch Node version.
 - ENOSPC in a small work dir: pass `--work-dir` on real disk.
 
 ## Example report (shape only, fictional numbers)
